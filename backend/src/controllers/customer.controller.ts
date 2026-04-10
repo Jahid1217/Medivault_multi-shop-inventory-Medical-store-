@@ -1,0 +1,153 @@
+import { Response } from 'express';
+import { query } from '../db/index.js';
+import { AuthRequest } from '../types/index.js';
+
+export async function getCustomers(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const result = await query(
+      `SELECT id, shop_id, name, phone, address, recurring_medicines, created_at
+       FROM customers WHERE shop_id = $1 ORDER BY created_at DESC`,
+      [shopId]
+    );
+
+    const customers = result.rows.map(row => ({
+      id: row.id,
+      shopId: row.shop_id,
+      name: row.name,
+      phone: row.phone,
+      address: row.address,
+      recurringMedicines: row.recurring_medicines || [],
+      createdAt: row.created_at,
+    }));
+
+    return res.json(customers);
+  } catch (error: any) {
+    console.error('GetCustomers error:', error);
+    return res.status(500).json({ error: 'Failed to fetch customers.' });
+  }
+}
+
+export async function addCustomer(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const { name, phone, address, recurringMedicines } = req.body;
+
+    if (!name || !phone) {
+      return res.status(400).json({ error: 'Name and phone are required.' });
+    }
+
+    const result = await query(
+      `INSERT INTO customers (shop_id, name, phone, address, recurring_medicines)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+      [shopId, name, phone, address || null, recurringMedicines || []]
+    );
+
+    return res.status(201).json({
+      id: result.rows[0].id,
+      shopId,
+      name,
+      phone,
+      address: address || null,
+      recurringMedicines: recurringMedicines || [],
+      createdAt: result.rows[0].created_at,
+    });
+  } catch (error: any) {
+    console.error('AddCustomer error:', error);
+    return res.status(500).json({ error: 'Failed to add customer.' });
+  }
+}
+
+export async function updateCustomer(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const { id } = req.params;
+    const { name, phone, address, recurringMedicines } = req.body;
+
+    const existing = await query('SELECT id FROM customers WHERE id = $1 AND shop_id = $2', [id, shopId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Customer not found.' });
+    }
+
+    await query(
+      `UPDATE customers SET name = $1, phone = $2, address = $3, recurring_medicines = $4
+       WHERE id = $5 AND shop_id = $6`,
+      [name, phone, address || null, recurringMedicines || [], id, shopId]
+    );
+
+    return res.json({ message: 'Customer updated successfully.' });
+  } catch (error: any) {
+    console.error('UpdateCustomer error:', error);
+    return res.status(500).json({ error: 'Failed to update customer.' });
+  }
+}
+
+export async function deleteCustomer(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const { id } = req.params;
+
+    const existing = await query('SELECT id FROM customers WHERE id = $1 AND shop_id = $2', [id, shopId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Customer not found.' });
+    }
+
+    await query('DELETE FROM customers WHERE id = $1 AND shop_id = $2', [id, shopId]);
+    return res.json({ message: 'Customer deleted successfully.' });
+  } catch (error: any) {
+    console.error('DeleteCustomer error:', error);
+    return res.status(500).json({ error: 'Failed to delete customer.' });
+  }
+}
+
+export async function getCustomerSales(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const { id } = req.params;
+
+    // Get customer phone
+    const customerResult = await query('SELECT phone FROM customers WHERE id = $1 AND shop_id = $2', [id, shopId]);
+    if (customerResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Customer not found.' });
+    }
+
+    const phone = customerResult.rows[0].phone;
+
+    const salesResult = await query(
+      `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, total, profit, created_at
+       FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC LIMIT 50`,
+      [shopId, phone]
+    );
+
+    const sales = await Promise.all(
+      salesResult.rows.map(async (row) => {
+        const itemsResult = await query(
+          'SELECT medicine_id, name, quantity, price FROM sale_items WHERE sale_id = $1',
+          [row.id]
+        );
+        return {
+          id: row.id,
+          shopId: row.shop_id,
+          customerName: row.customer_name,
+          customerPhone: row.customer_phone,
+          employeeName: row.employee_name,
+          paymentMethod: row.payment_method,
+          total: Number(row.total),
+          profit: Number(row.profit),
+          createdAt: row.created_at,
+          items: itemsResult.rows.map(item => ({
+            medicineId: item.medicine_id,
+            name: item.name,
+            quantity: item.quantity,
+            price: Number(item.price),
+          })),
+        };
+      })
+    );
+
+    return res.json(sales);
+  } catch (error: any) {
+    console.error('GetCustomerSales error:', error);
+    return res.status(500).json({ error: 'Failed to fetch customer sales.' });
+  }
+}

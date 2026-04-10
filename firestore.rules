@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Explicitly allow everything for debugging
+    match /{document=**} {
+      allow read, write: if true;
+    }
+    
+    // Redundant explicit match for purchase_records just in case
+    match /purchase_records/{recordId} {
+      allow read, write: if true;
+    }
+  }
+}

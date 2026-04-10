@@ -1,0 +1,119 @@
+-- MediVault PostgreSQL Schema
+-- Run this to initialize the database
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Shops table
+CREATE TABLE IF NOT EXISTS shops (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name VARCHAR(255) NOT NULL,
+  owner_id UUID,
+  address TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Users table
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  salary DECIMAL(12, 2) DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Medicines table
+CREATE TABLE IF NOT EXISTS medicines (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  name VARCHAR(255) NOT NULL,
+  generic_name VARCHAR(255),
+  category VARCHAR(100),
+  quantity INTEGER NOT NULL DEFAULT 0,
+  purchase_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  selling_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  expiry_date DATE NOT NULL,
+  supplier VARCHAR(255),
+  barcode VARCHAR(255),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Customers table
+CREATE TABLE IF NOT EXISTS customers (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  name VARCHAR(255) NOT NULL,
+  phone VARCHAR(50) NOT NULL,
+  address TEXT,
+  recurring_medicines TEXT[] DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Sales table
+CREATE TABLE IF NOT EXISTS sales (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  customer_id UUID REFERENCES customers(id) ON DELETE SET NULL,
+  customer_name VARCHAR(255),
+  customer_phone VARCHAR(50),
+  employee_id UUID NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  employee_name VARCHAR(255),
+  payment_method VARCHAR(20),
+  total DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  profit DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Sale items table
+CREATE TABLE IF NOT EXISTS sale_items (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  sale_id UUID NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+  medicine_id UUID NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  quantity INTEGER NOT NULL,
+  price DECIMAL(12, 2) NOT NULL
+);
+
+-- Purchase records table
+CREATE TABLE IF NOT EXISTS purchase_records (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  medicine_id UUID NOT NULL,
+  medicine_name VARCHAR(255) NOT NULL,
+  quantity INTEGER NOT NULL,
+  purchase_price DECIMAL(12, 2) NOT NULL,
+  total_cost DECIMAL(12, 2) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Audit logs table
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL,
+  user_name VARCHAR(255) NOT NULL,
+  action VARCHAR(100) NOT NULL,
+  details TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Indexes for performance
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id);
+CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id);
+CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode);
+CREATE INDEX IF NOT EXISTS idx_sales_shop_id ON sales(shop_id);
+CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sales_employee_id ON sales(employee_id);
+CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id);
+CREATE INDEX IF NOT EXISTS idx_customers_shop_id ON customers(shop_id);
+CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+CREATE INDEX IF NOT EXISTS idx_purchase_records_shop_id ON purchase_records(shop_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_shop_id ON audit_logs(shop_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+
+-- Update shops owner_id FK after users table exists
+ALTER TABLE shops DROP CONSTRAINT IF EXISTS fk_shops_owner;
+ALTER TABLE shops ADD CONSTRAINT fk_shops_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL;

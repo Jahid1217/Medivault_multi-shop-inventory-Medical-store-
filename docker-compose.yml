@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: medivault_db
+    environment:
+      POSTGRES_USER: ${DB_USER:-medivault_admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-securepassword123}
+      POSTGRES_DB: ${DB_NAME:-medivault}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Mount the schema file so PostgreSQL automatically initializes the DB on first start
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-medivault_admin} -d ${DB_NAME:-medivault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: medivault_backend_img
+    container_name: medivault_backend
+    environment:
+      - DATABASE_URL=postgresql://${DB_USER:-medivault_admin}:${DB_PASSWORD:-securepassword123}@db:5432/${DB_NAME:-medivault}
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey12345}
+      - PORT=5000
+      - FRONTEND_URL=http://localhost:5173
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: medivault_frontend_img
+    container_name: medivault_frontend
+    environment:
+      # If building react, you'd usually pass env vars here during build,
+      # but React/Vite runs in the browser so it needs proxying or runtime config.
+      # Because we use NGINX to serve and proxy `/api`, the frontend doesn't need
+      # special URLs injected.
+      - VITE_API_URL=/api
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

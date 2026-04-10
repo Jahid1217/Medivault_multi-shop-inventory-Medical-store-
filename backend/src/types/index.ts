@@ -1,0 +1,111 @@
+import { Request } from 'express';
+
+export interface Shop {
+  id: string;
+  name: string;
+  owner_id: string | null;
+  address: string | null;
+  created_at: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  password_hash?: string;
+  name: string;
+  role: 'admin' | 'employee';
+  shop_id: string;
+  salary: number;
+  created_at: string;
+}
+
+export interface Medicine {
+  id: string;
+  shop_id: string;
+  name: string;
+  generic_name: string | null;
+  category: string | null;
+  quantity: number;
+  purchase_price: number;
+  selling_price: number;
+  expiry_date: string;
+  supplier: string | null;
+  barcode: string | null;
+  created_at: string;
+}
+
+export interface SaleItem {
+  id?: string;
+  sale_id?: string;
+  medicine_id: string;
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+export interface Sale {
+  id: string;
+  shop_id: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  employee_id: string;
+  employee_name: string | null;
+  payment_method: string | null;
+  total: number;
+  profit: number;
+  items: SaleItem[];
+  created_at: string;
+}
+
+export interface Customer {
+  id: string;
+  shop_id: string;
+  name: string;
+  phone: string;
+  address: string | null;
+  recurring_medicines: string[];
+  created_at: string;
+}
+
+export interface PurchaseRecord {
+  id: string;
+  shop_id: string;
+  medicine_id: string;
+  medicine_name: string;
+  quantity: number;
+  purchase_price: number;
+  total_cost: number;
+  created_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  shop_id: string;
+  user_id: string;
+  user_name: string;
+  action: string;
+  details: string | null;
+  created_at: string;
+}
+
+export interface AuthRequest extends Request {
+  user?: {
+    id: string;
+    email: string;
+    role: 'admin' | 'employee';
+    shop_id: string;
+    name: string;
+  };
+}
+
+export interface DashboardStats {
+  totalMedicines: number;
+  lowStock: number;
+  expired: number;
+  expiringSoon: number;
+  monthlySales: number;
+  monthlyProfit: number;
+  totalPurchaseCost: number;
+  totalLifetimePurchase: number;
+}

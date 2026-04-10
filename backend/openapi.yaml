@@ -1,0 +1,382 @@
+openapi: 3.0.0
+info:
+  title: MediVault API
+  description: REST API for MediVault Pharmacy Management System
+  version: 1.0.0
+servers:
+  - url: http://localhost:5000/api
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Shop:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        owner_id: { type: string, format: uuid }
+        address: { type: string }
+        created_at: { type: string, format: date-time }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, employee] }
+        shop_id: { type: string, format: uuid }
+        salary: { type: number }
+        created_at: { type: string, format: date-time }
+    Medicine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shop_id: { type: string, format: uuid }
+        name: { type: string }
+        generic_name: { type: string }
+        category: { type: string }
+        quantity: { type: integer }
+        purchase_price: { type: number }
+        selling_price: { type: number }
+        expiry_date: { type: string, format: date }
+        supplier: { type: string }
+        barcode: { type: string }
+        created_at: { type: string, format: date-time }
+    Customer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shop_id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        recurring_medicines:
+          type: array
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+    Sale:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shop_id: { type: string, format: uuid }
+        customer_id: { type: string, format: uuid }
+        customer_name: { type: string }
+        customer_phone: { type: string }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        payment_method: { type: string }
+        total: { type: number }
+        profit: { type: number }
+        created_at: { type: string, format: date-time }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shop_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        user_name: { type: string }
+        action: { type: string }
+        details: { type: string }
+        created_at: { type: string, format: date-time }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new shop and admin user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name, shopName]
+              properties:
+                email: { type: string }
+                password: { type: string }
+                name: { type: string }
+                shopName: { type: string }
+      responses:
+        '201':
+          description: User and shop registered successfully
+  
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+                  shop: { $ref: '#/components/schemas/Shop' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user
+      responses:
+        '200':
+          description: Current user information
+
+  /auth/profile:
+    put:
+      tags: [Auth]
+      summary: Update user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: Profile updated successfully
+
+  /medicines:
+    get:
+      tags: [Medicines]
+      summary: Get all medicines for the shop
+      responses:
+        '200':
+          description: List of medicines
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Medicine' }
+    post:
+      tags: [Medicines]
+      summary: Add a new medicine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Medicine'
+      responses:
+        '201':
+          description: Medicine created
+
+  /medicines/{id}:
+    put:
+      tags: [Medicines]
+      summary: Update a medicine (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Medicine'
+      responses:
+        '200':
+          description: Medicine updated
+    delete:
+      tags: [Medicines]
+      summary: Delete a medicine (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Medicine deleted
+
+  /sales:
+    get:
+      tags: [Sales]
+      summary: Get all sales records
+      responses:
+        '200':
+          description: List of sales
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sale' }
+
+  /sales/checkout:
+    post:
+      tags: [Sales]
+      summary: Process a new sale checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items: 
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      medicineId: { type: string }
+                      quantity: { type: integer }
+                      price: { type: number }
+                customerName: { type: string }
+                customerPhone: { type: string }
+                paymentMethod: { type: string }
+      responses:
+        '201':
+          description: Sale completed
+
+  /customers:
+    get:
+      tags: [Customers]
+      summary: Get all customers
+      responses:
+        '200':
+          description: List of customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Customer' }
+    post:
+      tags: [Customers]
+      summary: Add a new customer
+      responses:
+        '201':
+          description: Customer created
+
+  /customers/{id}:
+    put:
+      tags: [Customers]
+      summary: Update customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customer updated
+    delete:
+      tags: [Customers]
+      summary: Delete customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customer deleted
+
+  /customers/{id}/sales:
+    get:
+      tags: [Customers]
+      summary: Get sales history for a specific customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of sales for the customer
+
+  /employees:
+    get:
+      tags: [Employees]
+      summary: Get all employees (Admin only)
+      responses:
+        '200':
+          description: List of employees
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+    post:
+      tags: [Employees]
+      summary: Add a new employee (Admin only)
+      responses:
+        '201':
+          description: Employee created
+
+  /employees/{id}:
+    put:
+      tags: [Employees]
+      summary: Update employee
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Employee updated
+    delete:
+      tags: [Employees]
+      summary: Delete employee
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Employee deleted
+
+  /dashboard/stats:
+    get:
+      tags: [Dashboard]
+      summary: Get KPI stats for dashboard
+      responses:
+        '200':
+          description: Dashboard statistics
+
+  /audit-logs:
+    get:
+      tags: [AuditLogs]
+      summary: Get audit logs (Admin only)
+      responses:
+        '200':
+          description: List of audit logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditLog' }
+
+  /purchase-records:
+    get:
+      tags: [PurchaseRecords]
+      summary: Get purchase history
+      responses:
+        '200':
+          description: List of purchase records

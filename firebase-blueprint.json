@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "A pharmacy or medicine shop.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Shop name" },
+        "ownerId": { "type": "string", "description": "UID of the shop owner" },
+        "address": { "type": "string", "description": "Physical address" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId"]
+    },
+    "User": {
+      "title": "User",
+      "description": "System user (Admin or Employee).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "employee"] },
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "salary": { "type": "number" }
+      },
+      "required": ["uid", "email", "role", "shopId"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "A medicine product in inventory.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "genericName": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "expiryDate": { "type": "string", "format": "date" },
+        "supplier": { "type": "string" },
+        "barcode": { "type": "string" }
+      },
+      "required": ["shopId", "name", "quantity", "sellingPrice"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "A transaction record.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "medicineId": { "type": "string" },
+              "quantity": { "type": "number" },
+              "price": { "type": "number" }
+            }
+          }
+        },
+        "total": { "type": "number" },
+        "profit": { "type": "number" },
+        "employeeId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "items", "total", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "A customer of the shop.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "recurringMedicines": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["shopId", "name", "phone"]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "A record of medicine purchases.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "medicineId": { "type": "string" },
+        "medicineName": { "type": "string" },
+        "quantity": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "medicineId", "medicineName", "quantity", "purchasePrice", "totalCost", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/shops/{shopId}": { "schema": "Shop", "description": "Shop details" },
+    "/users/{userId}": { "schema": "User", "description": "User profile" },
+    "/medicines/{medicineId}": { "schema": "Medicine", "description": "Medicine inventory" },
+    "/sales/{saleId}": { "schema": "Sale", "description": "Sales records" },
+    "/customers/{customerId}": { "schema": "Customer", "description": "Customer profiles" },
+    "/purchase_records/{recordId}": { "schema": "PurchaseRecord", "description": "Purchase records" }
+  }
+}
