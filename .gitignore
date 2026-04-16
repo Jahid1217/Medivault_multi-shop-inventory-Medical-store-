@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+frontend/node_modules
+backend/node_modules
+.env.example
