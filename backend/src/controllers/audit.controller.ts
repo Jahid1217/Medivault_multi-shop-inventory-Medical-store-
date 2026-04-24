@@ -11,7 +11,7 @@ export async function getAuditLogs(req: AuthRequest, res: Response) {
       [shopId]
     );
 
-    const logs = result.rows.map(row => ({
+    const logs = result.rows.map((row: any) => ({
       id: row.id,
       shopId: row.shop_id,
       userId: row.user_id,

@@ -12,7 +12,7 @@ export async function getMedicines(req: AuthRequest, res: Response) {
       [shopId]
     );
 
-    const medicines = result.rows.map(row => ({
+    const medicines = result.rows.map((row: any) => ({
       id: row.id,
       shopId: row.shop_id,
       name: row.name,

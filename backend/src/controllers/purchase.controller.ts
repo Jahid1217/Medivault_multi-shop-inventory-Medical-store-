@@ -11,7 +11,7 @@ export async function getPurchaseRecords(req: AuthRequest, res: Response) {
       [shopId]
     );
 
-    const records = result.rows.map(row => ({
+    const records = result.rows.map((row: any) => ({
       id: row.id,
       shopId: row.shop_id,
       medicineId: row.medicine_id,

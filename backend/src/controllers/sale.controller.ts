@@ -13,7 +13,7 @@ export async function getSales(req: AuthRequest, res: Response) {
     );
 
     const sales = await Promise.all(
-      salesResult.rows.map(async (row) => {
+      salesResult.rows.map(async (row: any) => {
         const itemsResult = await query(
           'SELECT id, medicine_id, name, quantity, price FROM sale_items WHERE sale_id = $1',
           [row.id]
@@ -30,7 +30,7 @@ export async function getSales(req: AuthRequest, res: Response) {
           total: Number(row.total),
           profit: Number(row.profit),
           createdAt: row.created_at,
-          items: itemsResult.rows.map(item => ({
+          items: itemsResult.rows.map((item: any) => ({
             medicineId: item.medicine_id,
             name: item.name,
             quantity: item.quantity,

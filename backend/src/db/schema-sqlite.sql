@@ -1,0 +1,98 @@
+-- MediVault SQLite Schema
+-- SQLite-compatible version (no extensions like uuid-ossp)
+
+-- Shops table
+CREATE TABLE IF NOT EXISTS shops (
+  id TEXT PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  owner_id TEXT,
+  address TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Users table
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
+  shop_id TEXT NOT NULL,
+  salary DECIMAL(12, 2) DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Medicines table
+CREATE TABLE IF NOT EXISTS medicines (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  generic_name VARCHAR(255),
+  category VARCHAR(100),
+  quantity INTEGER NOT NULL DEFAULT 0,
+  purchase_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  selling_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  expiry_date DATE NOT NULL,
+  supplier VARCHAR(255),
+  barcode VARCHAR(255),
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Customers table
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  phone VARCHAR(50) NOT NULL,
+  address TEXT,
+  recurring_medicines TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Sales table
+CREATE TABLE IF NOT EXISTS sales (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  customer_id TEXT,
+  customer_name VARCHAR(255),
+  customer_phone VARCHAR(50),
+  employee_id TEXT NOT NULL,
+  employee_name VARCHAR(255),
+  payment_method VARCHAR(20),
+  total DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  profit DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Sale items table
+CREATE TABLE IF NOT EXISTS sale_items (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL,
+  medicine_id TEXT NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  quantity INTEGER NOT NULL,
+  price DECIMAL(12, 2) NOT NULL
+);
+
+-- Purchase records table
+CREATE TABLE IF NOT EXISTS purchase_records (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  medicine_id TEXT NOT NULL,
+  medicine_name VARCHAR(255) NOT NULL,
+  quantity INTEGER NOT NULL,
+  purchase_price DECIMAL(12, 2) NOT NULL,
+  total_cost DECIMAL(12, 2) NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Audit logs table
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  user_name VARCHAR(255) NOT NULL,
+  action VARCHAR(100) NOT NULL,
+  details TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

@@ -1,0 +1,156 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
+import Database from 'better-sqlite3';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const dbPath = path.join(__dirname, '../../medivault.db');
+
+console.log('🔄 Initializing SQLite database...');
+
+// Create or open database
+const db = new Database(dbPath);
+
+// Enable foreign keys
+db.pragma('foreign_keys = ON');
+db.pragma('journal_mode = WAL');
+
+// Define schema SQL statements
+const schemaStatements = [
+  // Shops table
+  `CREATE TABLE IF NOT EXISTS shops (
+    id TEXT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    owner_id TEXT,
+    address TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Users table
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
+    shop_id TEXT NOT NULL,
+    salary DECIMAL(12, 2) DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Medicines table
+  `CREATE TABLE IF NOT EXISTS medicines (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    generic_name VARCHAR(255),
+    category VARCHAR(100),
+    quantity INTEGER NOT NULL DEFAULT 0,
+    purchase_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    selling_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    expiry_date DATE NOT NULL,
+    supplier VARCHAR(255),
+    barcode VARCHAR(255),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Customers table
+  `CREATE TABLE IF NOT EXISTS customers (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    address TEXT,
+    recurring_medicines TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Sales table
+  `CREATE TABLE IF NOT EXISTS sales (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    customer_id TEXT,
+    customer_name VARCHAR(255),
+    customer_phone VARCHAR(50),
+    employee_id TEXT NOT NULL,
+    employee_name VARCHAR(255),
+    payment_method VARCHAR(20),
+    total DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    profit DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Sale items table
+  `CREATE TABLE IF NOT EXISTS sale_items (
+    id TEXT PRIMARY KEY,
+    sale_id TEXT NOT NULL,
+    medicine_id TEXT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    quantity INTEGER NOT NULL,
+    price DECIMAL(12, 2) NOT NULL
+  )`,
+
+  // Purchase records table
+  `CREATE TABLE IF NOT EXISTS purchase_records (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    medicine_id TEXT NOT NULL,
+    medicine_name VARCHAR(255) NOT NULL,
+    quantity INTEGER NOT NULL,
+    purchase_price DECIMAL(12, 2) NOT NULL,
+    total_cost DECIMAL(12, 2) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Audit logs table
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    user_name VARCHAR(255) NOT NULL,
+    action VARCHAR(100) NOT NULL,
+    details TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Create indexes
+  'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)',
+  'CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode)',
+  'CREATE INDEX IF NOT EXISTS idx_sales_shop_id ON sales(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_sales_employee_id ON sales(employee_id)',
+  'CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id)',
+  'CREATE INDEX IF NOT EXISTS idx_customers_shop_id ON customers(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
+  'CREATE INDEX IF NOT EXISTS idx_purchase_records_shop_id ON purchase_records(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_audit_logs_shop_id ON audit_logs(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at)',
+];
+
+try {
+  // Execute each statement
+  for (let i = 0; i < schemaStatements.length; i++) {
+    const stmt = schemaStatements[i];
+    try {
+      db.exec(stmt);
+    } catch (err: any) {
+      if (!err.message.includes('already exists')) {
+        console.error(`Error executing statement ${i + 1}:`, stmt.substring(0, 50) + '...', err.message);
+        throw err;
+      }
+    }
+  }
+
+  // Verify tables were created
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+  console.log(`✅ SQLite database initialized successfully!`);
+  console.log(`📁 Database file: ${dbPath}`);
+  console.log(`📊 Tables created: ${tables.map((t: any) => t.name).join(', ')}`);
+} catch (error) {
+  console.error('❌ Failed to initialize database:', error);
+  process.exit(1);
+} finally {
+  db.close();
+}

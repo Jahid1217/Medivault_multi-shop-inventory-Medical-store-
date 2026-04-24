@@ -68,7 +68,7 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
         totalPurchaseCost: Number(stockValueResult.rows[0].total_purchase_cost),
         totalLifetimePurchase: Number(lifetimeResult.rows[0].total),
       },
-      recentSales: recentSalesResult.rows.map(row => ({
+      recentSales: recentSalesResult.rows.map((row: any) => ({
         id: row.id,
         total: Number(row.total),
         profit: Number(row.profit),
@@ -77,7 +77,7 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
         employeeName: row.employee_name,
         itemCount: Number(row.item_count),
       })),
-      topMedicines: topMedsResult.rows.map(row => ({
+      topMedicines: topMedsResult.rows.map((row: any) => ({
         id: row.id,
         name: row.name,
         category: row.category,

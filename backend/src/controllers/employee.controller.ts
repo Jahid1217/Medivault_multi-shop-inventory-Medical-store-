@@ -12,7 +12,7 @@ export async function getEmployees(req: AuthRequest, res: Response) {
       [shopId]
     );
 
-    const employees = result.rows.map(row => ({
+    const employees = result.rows.map((row: any) => ({
       uid: row.id,
       email: row.email,
       name: row.name,

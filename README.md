@@ -6,6 +6,7 @@ A comprehensive, full-stack inventory management and point-of-sale (POS) solutio
 
 ## Table of Contents
 
+- [Quick Start](#quick-start) ⭐
 - [Project Overview](#project-overview)
 - [Key Features](#key-features)
 - [Technology Stack](#technology-stack)
@@ -21,6 +22,56 @@ A comprehensive, full-stack inventory management and point-of-sale (POS) solutio
 - [Environment Variables](#environment-variables)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
+
+---
+
+## Quick Start
+
+Want to get up and running quickly? 
+
+👉 **[See the Complete Setup Guide (SETUP.md)](SETUP.md)** for detailed instructions on:
+- Setting up the database
+- Configuring environment variables
+- Running the application locally
+- Using Docker Compose
+- Troubleshooting common issues
+
+### TL;DR (Docker)
+
+```bash
+# Prerequisites: Docker & Docker Compose installed
+
+# Clone and start
+git clone <repository-url>
+cd medivault
+docker-compose up --build
+
+# Access
+# Frontend: http://localhost:5173
+# Backend: http://localhost:5000
+# API Docs: http://localhost:5000/api-docs
+```
+
+### TL;DR (Local Development)
+
+```bash
+# Install dependencies
+npm install
+cd backend && npm install && cd ..
+cd frontend && npm install && cd ..
+
+# Setup environment files (see SETUP.md)
+cd backend && npm run db:init && cd ..
+
+# Terminal 1: Backend
+cd backend && npm run dev
+
+# Terminal 2: Frontend  
+cd frontend && npm run dev
+
+# Frontend at http://localhost:5173
+# Backend at http://localhost:5000
+```
 
 ---
 
@@ -183,14 +234,14 @@ Create or update the following environment files:
 
 #### `.env.local` (Root Level)
 ```env
-VITE_API_URL=http://localhost:3001
+VITE_API_URL=http://localhost:5000
 GEMINI_API_KEY=your_api_key_here
 ```
 
 #### `backend/.env`
 ```env
 NODE_ENV=development
-PORT=3001
+PORT=5000
 DATABASE_URL=postgresql://user:password@localhost:5432/medivault
 JWT_SECRET=your_secret_key_here
 FIREBASE_PROJECT_ID=your_firebase_project_id
@@ -198,7 +249,7 @@ FIREBASE_PROJECT_ID=your_firebase_project_id
 
 #### `frontend/.env`
 ```env
-VITE_API_URL=http://localhost:3001
+VITE_API_URL=http://localhost:5000
 ```
 
 ### 6. Initialize Database
@@ -277,7 +328,7 @@ cd backend
 npm run dev
 ```
 
-Backend will be available at: `http://localhost:3001`
+Backend will be available at: `http://localhost:5000`
 
 #### Terminal 2: Start Frontend Development Server
 
@@ -329,9 +380,9 @@ This will:
 
 ### Services Started
 
-- **Frontend**: http://localhost (port 80)
-- **Backend API**: http://localhost:3001
-- **Database**: Configured in docker-compose.yml
+- **Frontend**: http://localhost:5173 (dev) or http://localhost:80 (Docker)
+- **Backend API**: http://localhost:5000
+- **Database**: Configured in docker-compose.yml (port 5432)
 
 ### Stop Services
 
@@ -442,14 +493,14 @@ The schema is automatically initialized when the backend connects to the databas
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `VITE_API_URL` | Backend API base URL | `http://localhost:3001` |
+| `VITE_API_URL` | Backend API base URL | `http://localhost:5000` |
 
 ### Backend (`.env`)
 
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `NODE_ENV` | Environment (development/production) | `development` |
-| `PORT` | Server port | `3001` |
+| `PORT` | Server port | `5000` |
 | `DATABASE_URL` | Database connection string | `postgresql://user:pass@localhost/medivault` |
 | `JWT_SECRET` | Secret key for JWT signing | `your_secret_key` |
 | `FIREBASE_PROJECT_ID` | Firebase project ID | `your_project_id` |
@@ -460,11 +511,11 @@ The schema is automatically initialized when the backend connects to the databas
 
 ### Port Already in Use
 
-If ports 3001 or 5173 are already in use:
+If ports 5000 or 5173 are already in use:
 
 ```bash
 # Change backend port in backend/.env
-PORT=3002
+PORT=5001
 
 # Change frontend port with Vite flag
 cd frontend
