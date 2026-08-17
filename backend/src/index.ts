@@ -7,6 +7,7 @@ import YAML from 'yamljs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ensureDatabaseSchema } from './db/index.js';
+import { ensureStorageBucket } from './lib/storage.js';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ import employeeRoutes from './routes/employee.routes.js';
 import auditRoutes from './routes/audit.routes.js';
 import purchaseRoutes from './routes/purchase.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
+import deliveryRoutes from './routes/delivery.routes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -60,6 +62,7 @@ app.use('/api/employees', employeeRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/purchase-records', purchaseRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/deliveries', deliveryRoutes);
 
 // 404 handler
 app.use((_req, res) => {
@@ -73,6 +76,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 await ensureDatabaseSchema();
+await ensureStorageBucket();
 
 app.listen(PORT, () => {
   console.log(`MediVault API server running on http://localhost:${PORT}`);

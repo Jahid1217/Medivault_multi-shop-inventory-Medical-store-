@@ -34,8 +34,21 @@ const schemaStatements = [
     name VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
     shop_id TEXT NOT NULL,
+    phone VARCHAR(50),
+    address TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+    nid_number VARCHAR(50),
+    profile_picture_key TEXT,
+    profile_picture_name VARCHAR(255),
+    profile_picture_type VARCHAR(100),
+    profile_picture_size INTEGER,
+    nid_document_key TEXT,
+    nid_document_name VARCHAR(255),
+    nid_document_type VARCHAR(100),
+    nid_document_size INTEGER,
     salary DECIMAL(12, 2) DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
 
   // Medicines table
@@ -111,6 +124,19 @@ const schemaStatements = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
 
+  `CREATE TABLE IF NOT EXISTS customer_deliveries (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
+    medicine_id TEXT NOT NULL,
+    required_quantity INTEGER NOT NULL CHECK (required_quantity > 0),
+    delivery_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'prepared', 'completed', 'cancelled')),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
   // Audit logs table
   `CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
@@ -134,6 +160,8 @@ const schemaStatements = [
   'CREATE INDEX IF NOT EXISTS idx_customers_shop_id ON customers(shop_id)',
   'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
   'CREATE INDEX IF NOT EXISTS idx_purchase_records_shop_id ON purchase_records(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)',
+  'CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)',
   'CREATE INDEX IF NOT EXISTS idx_audit_logs_shop_id ON audit_logs(shop_id)',
   'CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at)',
 ];

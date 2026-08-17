@@ -72,7 +72,7 @@ export async function checkout(req: AuthRequest, res: Response) {
     // Validate and calculate
     for (const item of items) {
       const medResult = await client.query(
-        'SELECT id, quantity, purchase_price, selling_price FROM medicines WHERE id = $1 AND shop_id = $2',
+        'SELECT id, quantity, purchase_price, selling_price, expiry_date FROM medicines WHERE id = $1 AND shop_id = $2',
         [item.medicineId, shopId]
       );
 
@@ -82,6 +82,10 @@ export async function checkout(req: AuthRequest, res: Response) {
       }
 
       const med = medResult.rows[0];
+      if (new Date(med.expiry_date) < new Date(new Date().toDateString())) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: `Expired medicine cannot be sold: ${item.name}.` });
+      }
       if (med.quantity < item.quantity) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: `Insufficient stock for ${item.name}. Available: ${med.quantity}` });

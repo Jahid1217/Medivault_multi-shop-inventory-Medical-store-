@@ -10,6 +10,7 @@ import Customers from './pages/Customers';
 import Employees from './pages/Employees';
 import Profile from './pages/Profile';
 import AuditLogs from './pages/AuditLogs';
+import Deliveries from './pages/Deliveries';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -40,6 +41,7 @@ const App: React.FC = () => {
                 <Route path="customers" element={<Customers />} />
                 <Route path="employees" element={<Employees />} />
                 <Route path="audit-logs" element={<AuditLogs />} />
+                <Route path="deliveries" element={<Deliveries />} />
                 <Route path="profile" element={<Profile />} />
               </Route>
               

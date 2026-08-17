@@ -69,20 +69,83 @@ const medicineColumnMigrations = [
   { name: 'notes', pgType: 'TEXT', sqliteType: 'TEXT' },
 ];
 
+const userColumnMigrations = [
+  { name: 'phone', pgType: 'VARCHAR(50)', sqliteType: 'VARCHAR(50)' },
+  { name: 'address', pgType: 'TEXT', sqliteType: 'TEXT' },
+  { name: 'status', pgType: "VARCHAR(20) NOT NULL DEFAULT 'active'", sqliteType: "VARCHAR(20) NOT NULL DEFAULT 'active'" },
+  { name: 'nid_number', pgType: 'VARCHAR(50)', sqliteType: 'VARCHAR(50)' },
+  { name: 'profile_picture_key', pgType: 'TEXT', sqliteType: 'TEXT' },
+  { name: 'profile_picture_name', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
+  { name: 'profile_picture_type', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'profile_picture_size', pgType: 'INTEGER', sqliteType: 'INTEGER' },
+  { name: 'nid_document_key', pgType: 'TEXT', sqliteType: 'TEXT' },
+  { name: 'nid_document_name', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
+  { name: 'nid_document_type', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'nid_document_size', pgType: 'INTEGER', sqliteType: 'INTEGER' },
+  { name: 'updated_at', pgType: 'TIMESTAMPTZ DEFAULT NOW()', sqliteType: 'DATETIME DEFAULT CURRENT_TIMESTAMP' },
+];
+
+const customerDeliveriesSql = {
+  pg: `CREATE TABLE IF NOT EXISTS customer_deliveries (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    customer_id UUID NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE RESTRICT,
+    required_quantity INTEGER NOT NULL CHECK (required_quantity > 0),
+    delivery_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'prepared', 'completed', 'cancelled')),
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )`,
+  sqlite: `CREATE TABLE IF NOT EXISTS customer_deliveries (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
+    medicine_id TEXT NOT NULL,
+    required_quantity INTEGER NOT NULL CHECK (required_quantity > 0),
+    delivery_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'prepared', 'completed', 'cancelled')),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+};
+
 export async function ensureDatabaseSchema() {
   if (USE_SQLITE) {
-    const existing = await sqlite.query('PRAGMA table_info(medicines)');
-    const existingColumns = new Set(existing.rows.map((row: any) => row.name));
+    const medicineInfo = await sqlite.query('PRAGMA table_info(medicines)');
+    const existingMedicineColumns = new Set(medicineInfo.rows.map((row: any) => row.name));
 
     for (const column of medicineColumnMigrations) {
-      if (!existingColumns.has(column.name)) {
+      if (!existingMedicineColumns.has(column.name)) {
         await sqlite.query(`ALTER TABLE medicines ADD COLUMN ${column.name} ${column.sqliteType}`);
       }
     }
+
+    const userInfo = await sqlite.query('PRAGMA table_info(users)');
+    const existingUserColumns = new Set(userInfo.rows.map((row: any) => row.name));
+    for (const column of userColumnMigrations) {
+      if (!existingUserColumns.has(column.name)) {
+        await sqlite.query(`ALTER TABLE users ADD COLUMN ${column.name} ${column.sqliteType}`);
+      }
+    }
+    await sqlite.query(customerDeliveriesSql.sqlite);
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
     return;
   }
 
+  await query('UPDATE users SET email = LOWER(TRIM(email)) WHERE email <> LOWER(TRIM(email))');
   for (const column of medicineColumnMigrations) {
     await query(`ALTER TABLE medicines ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
+  for (const column of userColumnMigrations) {
+    await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
+  }
+  await query(customerDeliveriesSql.pg);
+  await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
+  await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
+  await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
 }

@@ -20,8 +20,21 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(255) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
   shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  phone VARCHAR(50),
+  address TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  nid_number VARCHAR(50),
+  profile_picture_key TEXT,
+  profile_picture_name VARCHAR(255),
+  profile_picture_type VARCHAR(100),
+  profile_picture_size INTEGER,
+  nid_document_key TEXT,
+  nid_document_name VARCHAR(255),
+  nid_document_type VARCHAR(100),
+  nid_document_size INTEGER,
   salary DECIMAL(12, 2) DEFAULT 0,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Medicines table
@@ -97,6 +110,20 @@ CREATE TABLE IF NOT EXISTS purchase_records (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Customer delivery schedule table
+CREATE TABLE IF NOT EXISTS customer_deliveries (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  customer_id UUID NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE RESTRICT,
+  required_quantity INTEGER NOT NULL CHECK (required_quantity > 0),
+  delivery_date DATE NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'prepared', 'completed', 'cancelled')),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Audit logs table
 CREATE TABLE IF NOT EXISTS audit_logs (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -110,6 +137,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id);
 CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id);
 CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode);
@@ -120,6 +148,8 @@ CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_customers_shop_id ON customers(shop_id);
 CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
 CREATE INDEX IF NOT EXISTS idx_purchase_records_shop_id ON purchase_records(shop_id);
+CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date);
+CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_shop_id ON audit_logs(shop_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 

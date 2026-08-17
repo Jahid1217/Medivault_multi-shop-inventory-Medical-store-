@@ -2,6 +2,26 @@ import { Response } from 'express';
 import { query } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
 
+const expiryWarningDays = Number(process.env.EXPIRY_WARNING_DAYS || 30);
+
+function addDays(date: Date, days: number) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function getMedicineStatus(row: any) {
+  const quantity = Number(row.quantity || 0);
+  const reorderLevel = Number(row.reorder_level || 0);
+  const expiryDate = new Date(row.expiry_date);
+  const today = new Date(new Date().toDateString());
+  if (expiryDate < today) return 'expired';
+  if (quantity === 0) return 'out_of_stock';
+  if (expiryDate <= addDays(today, expiryWarningDays)) return 'expiring_soon';
+  if (quantity <= reorderLevel) return 'low_stock';
+  return 'in_stock';
+}
+
 export async function getMedicines(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
@@ -32,6 +52,7 @@ export async function getMedicines(req: AuthRequest, res: Response) {
       barcode: row.barcode,
       unitPackSize: row.unit_pack_size,
       reorderLevel: Number(row.reorder_level || 0),
+      status: getMedicineStatus(row),
       storageLocation: row.storage_location,
       notes: row.notes,
       createdAt: row.created_at,

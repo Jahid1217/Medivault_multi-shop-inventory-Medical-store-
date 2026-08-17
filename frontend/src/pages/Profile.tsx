@@ -11,6 +11,9 @@ const Profile: React.FC = () => {
   const { showToast } = useToast();
   const [name, setName] = useState(user?.name || '');
   const [loading, setLoading] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [message, setMessage] = useState({ type: '', text: '' });
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -28,6 +31,38 @@ const Profile: React.FC = () => {
       setMessage({ type: 'error', text: message });
       showToast({ type: 'error', title: 'Could not update profile', message });
     } finally { setLoading(false); }
+  };
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordData.currentPassword || !passwordData.newPassword || !passwordData.confirmPassword) {
+      showToast({ type: 'error', title: 'Missing password details', message: 'Enter your current password, new password, and confirmation.' });
+      return;
+    }
+    if (passwordData.newPassword.length < 8) {
+      showToast({ type: 'error', title: 'Password too short', message: 'New password must be at least 8 characters.' });
+      return;
+    }
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      showToast({ type: 'error', title: 'Passwords do not match', message: 'Confirm password must match the new password.' });
+      return;
+    }
+    if (passwordData.newPassword === passwordData.currentPassword) {
+      showToast({ type: 'error', title: 'Choose a different password', message: 'New password cannot be identical to your current password.' });
+      return;
+    }
+
+    setPasswordLoading(true);
+    try {
+      await api.put('/auth/change-password', passwordData);
+      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setIsPasswordModalOpen(false);
+      showToast({ type: 'success', title: 'Password changed', message: 'Your password was updated successfully.' });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Could not change password', message: error.message || 'Please check your current password and try again.' });
+    } finally {
+      setPasswordLoading(false);
+    }
   };
 
   return (
@@ -84,7 +119,7 @@ const Profile: React.FC = () => {
               </div>
               <div className="pt-6 flex items-center gap-4">
                 <button type="submit" disabled={loading} className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white rounded-2xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 active:scale-[0.98]">{loading ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Update Profile</button>
-                <button type="button" className="flex items-center gap-2 px-6 py-4 bg-slate-50 text-slate-600 rounded-2xl text-sm font-bold hover:bg-slate-100 transition-all border border-slate-100"><Key size={18} /> Change Password</button>
+                <button type="button" onClick={() => setIsPasswordModalOpen(true)} className="flex items-center gap-2 px-6 py-4 bg-slate-50 text-slate-600 rounded-2xl text-sm font-bold hover:bg-slate-100 transition-all border border-slate-100"><Key size={18} /> Change Password</button>
               </div>
             </form>
           </div>
@@ -108,6 +143,35 @@ const Profile: React.FC = () => {
           </div>
         </motion.div>
       </div>
+      <AnimatePresence>
+        {isPasswordModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsPasswordModalOpen(false)} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden relative z-10 border border-white">
+              <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div><h3 className="text-2xl font-black text-slate-900 tracking-tight">Change Password</h3><p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Account Security</p></div>
+                <button onClick={() => setIsPasswordModalOpen(false)} className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-white rounded-xl transition-all shadow-sm">×</button>
+              </div>
+              <form onSubmit={handlePasswordChange} className="p-8 space-y-5">
+                {[
+                  ['currentPassword', 'Current Password'],
+                  ['newPassword', 'New Password'],
+                  ['confirmPassword', 'Confirm New Password'],
+                ].map(([field, label]) => (
+                  <div className="space-y-2" key={field}>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">{label}</label>
+                    <input type="password" value={(passwordData as any)[field]} onChange={(e) => setPasswordData({ ...passwordData, [field]: e.target.value })} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" />
+                  </div>
+                ))}
+                <div className="pt-4 flex items-center justify-end gap-3">
+                  <button type="button" onClick={() => setIsPasswordModalOpen(false)} className="px-6 py-4 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-2xl transition-all">Cancel</button>
+                  <button type="submit" disabled={passwordLoading} className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50">{passwordLoading ? <Loader2 className="animate-spin" size={20} /> : <Key size={18} />} Save Password</button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

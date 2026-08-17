@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import LoadingScreen from '../components/LoadingScreen';
 import { useToast } from '../components/ToastContext';
 
-type InventoryTab = 'active' | 'expiring' | 'expired' | 'outOfStock';
+type InventoryTab = 'active' | 'lowStock' | 'expiring' | 'expired' | 'outOfStock';
 
 interface MedicineFormData {
   name: string;
@@ -275,18 +275,17 @@ const Inventory: React.FC = () => {
   };
 
   const filteredMedicines = medicines.filter(m => {
-    const isExpired = isBefore(new Date(m.expiryDate), new Date());
-    const isExpiringSoon = isBefore(new Date(m.expiryDate), addDays(new Date(), 15)) && !isExpired;
-    const isOutOfStock = m.quantity === 0;
-    if (activeTab === 'outOfStock') { if (!isOutOfStock) return false; }
-    else {
-      if (isOutOfStock) return false;
-      if (activeTab === 'active' && isExpired) return false;
-      if (activeTab === 'expiring' && !isExpiringSoon) return false;
-      if (activeTab === 'expired' && !isExpired) return false;
-    }
+    const status = m.status || 'in_stock';
+    if (activeTab === 'outOfStock' && status !== 'out_of_stock') return false;
+    if (activeTab === 'lowStock' && status !== 'low_stock') return false;
+    if (activeTab === 'expiring' && status !== 'expiring_soon') return false;
+    if (activeTab === 'expired' && status !== 'expired') return false;
+    if (activeTab === 'active' && !['in_stock', 'low_stock', 'expiring_soon'].includes(status)) return false;
     return m.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
            m.genericName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+           m.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+           m.brandManufacturer?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+           m.batchLotNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
            m.barcode?.includes(searchTerm);
   });
 
@@ -359,8 +358,8 @@ const Inventory: React.FC = () => {
           <input type="text" placeholder="Search by name, generic, or barcode..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none transition-all text-gray-900 placeholder-gray-400 font-medium" />
         </div>
         <div className="flex items-center gap-2 p-1 bg-gray-50 rounded-2xl overflow-x-auto">
-          {(['active', 'expiring', 'expired', 'outOfStock'] as const).map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} className={cn('px-6 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all whitespace-nowrap', activeTab === tab ? (tab === 'expired' ? 'bg-white text-red-600 shadow-sm' : tab === 'expiring' ? 'bg-white text-orange-600 shadow-sm' : 'bg-white text-blue-600 shadow-sm') : 'text-gray-400 hover:text-gray-600')}>{tab === 'outOfStock' ? 'Out of Stock' : tab.charAt(0).toUpperCase() + tab.slice(1)}</button>
+          {(['active', 'lowStock', 'expiring', 'expired', 'outOfStock'] as const).map(tab => (
+            <button key={tab} onClick={() => setActiveTab(tab)} className={cn('px-6 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all whitespace-nowrap', activeTab === tab ? (tab === 'expired' || tab === 'outOfStock' ? 'bg-white text-red-600 shadow-sm' : tab === 'expiring' || tab === 'lowStock' ? 'bg-white text-orange-600 shadow-sm' : 'bg-white text-blue-600 shadow-sm') : 'text-gray-400 hover:text-gray-600')}>{tab === 'outOfStock' ? 'Out of Stock' : tab === 'lowStock' ? 'Low Stock' : tab.charAt(0).toUpperCase() + tab.slice(1)}</button>
           ))}
         </div>
       </div>
@@ -381,10 +380,10 @@ const Inventory: React.FC = () => {
             <tbody className="divide-y divide-gray-50">
               <AnimatePresence mode="popLayout">
                 {filteredMedicines.map((med) => {
-                  const reorderLevel = med.reorderLevel ?? 10;
-                  const isLow = med.quantity <= reorderLevel;
-                  const isExpired = isBefore(new Date(med.expiryDate), new Date());
-                  const isExpiringSoon = isBefore(new Date(med.expiryDate), addDays(new Date(), 15)) && !isExpired;
+                  const isLow = med.status === 'low_stock';
+                  const isExpired = med.status === 'expired';
+                  const isExpiringSoon = med.status === 'expiring_soon';
+                  const isOut = med.status === 'out_of_stock';
                   return (
                     <motion.tr layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} key={med.id} className="hover:bg-gray-50/50 transition-colors group">
                       <td className="px-8 py-6"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 border border-blue-100 group-hover:bg-white transition-colors"><Package size={24} /></div><div><p className="text-sm font-black text-gray-900 tracking-tight group-hover:text-blue-600 transition-colors">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.strength ? `${med.strength} • ` : ''}{med.genericName || 'No generic name'}</p></div></div></td>
@@ -393,6 +392,7 @@ const Inventory: React.FC = () => {
                       <td className="px-8 py-6"><div className="flex flex-col"><span className={cn('text-sm font-bold', isExpired ? 'text-red-600' : isExpiringSoon ? 'text-orange-600' : 'text-gray-700')}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Batch: {med.batchLotNumber || 'N/A'}</span></div></td>
                       <td className="px-8 py-6">
                         {isExpired ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-red-50 text-red-600 rounded-xl uppercase tracking-wider border border-red-100"><AlertCircle size={12} /> Expired</span>
+                        : isOut ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-red-50 text-red-600 rounded-xl uppercase tracking-wider border border-red-100"><AlertCircle size={12} /> Out of Stock</span>
                         : isExpiringSoon ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Expiring</span>
                         : isLow ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Low Stock</span>
                         : <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-green-50 text-green-600 rounded-xl uppercase tracking-wider border border-green-100"><div className="w-1.5 h-1.5 bg-green-600 rounded-full animate-pulse" /> In Stock</span>}
@@ -416,10 +416,10 @@ const Inventory: React.FC = () => {
         <div className="md:hidden divide-y divide-gray-50">
           <AnimatePresence mode="popLayout">
             {filteredMedicines.map((med) => {
-              const reorderLevel = med.reorderLevel ?? 10;
-              const isLow = med.quantity <= reorderLevel;
-              const isExpired = isBefore(new Date(med.expiryDate), new Date());
-              const isExpiringSoon = isBefore(new Date(med.expiryDate), addDays(new Date(), 15)) && !isExpired;
+              const isLow = med.status === 'low_stock';
+              const isExpired = med.status === 'expired';
+              const isExpiringSoon = med.status === 'expiring_soon';
+              const isOut = med.status === 'out_of_stock';
               return (
                 <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} key={med.id} className="p-6 space-y-4">
                   <div className="flex items-start justify-between gap-3">
@@ -428,6 +428,7 @@ const Inventory: React.FC = () => {
                       <div className="min-w-0"><p className="text-sm font-black text-gray-900 truncate">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest truncate">{med.genericName || 'No generic name'}</p></div>
                     </div>
                     {isExpired ? <span className="px-2 py-1 text-[8px] font-black bg-red-50 text-red-600 rounded-lg uppercase border border-red-100">Expired</span>
+                    : isOut ? <span className="px-2 py-1 text-[8px] font-black bg-red-50 text-red-600 rounded-lg uppercase border border-red-100">Out</span>
                     : isExpiringSoon ? <span className="px-2 py-1 text-[8px] font-black bg-orange-50 text-orange-600 rounded-lg uppercase border border-orange-100">Expiring</span>
                     : isLow ? <span className="px-2 py-1 text-[8px] font-black bg-orange-50 text-orange-600 rounded-lg uppercase border border-orange-100">Low Stock</span>
                     : <span className="px-2 py-1 text-[8px] font-black bg-green-50 text-green-600 rounded-lg uppercase border border-green-100">In Stock</span>}

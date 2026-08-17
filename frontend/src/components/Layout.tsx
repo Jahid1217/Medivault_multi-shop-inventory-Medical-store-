@@ -13,7 +13,8 @@ import {
   History,
   ClipboardList,
   ChevronRight,
-  Bell
+  Bell,
+  Truck
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { cn } from '../lib/utils';
@@ -43,6 +44,7 @@ const Layout: React.FC = () => {
     { name: 'POS (Sales)', path: '/pos', icon: ShoppingCart },
     { name: 'Sales History', path: '/sales', icon: History },
     { name: 'Customers', path: '/customers', icon: Users },
+    { name: 'Deliveries', path: '/deliveries', icon: Truck },
     { name: 'Employees', path: '/employees', icon: UserCircle, adminOnly: true },
     { name: 'Audit Records', path: '/audit-logs', icon: ClipboardList, adminOnly: true },
     { name: 'Profile', path: '/profile', icon: UserCircle },

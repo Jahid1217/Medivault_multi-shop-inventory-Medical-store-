@@ -5,7 +5,7 @@ import { api } from '../lib/apiClient';
 import { DashboardData } from '../types';
 import { 
   TrendingUp, AlertTriangle, Package, DollarSign,
-  ArrowUpRight, Clock, History, Activity, ChevronRight, Server
+  ArrowUpRight, Clock, History, Activity, ChevronRight, Server, Truck, Users, UserCircle
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -38,6 +38,8 @@ const Dashboard: React.FC = () => {
 
   const stats = data?.stats || {
     totalMedicines: 0, lowStock: 0, expired: 0, expiringSoon: 0,
+    outOfStock: 0, todayDeliveries: 0, upcomingDeliveries: 0, overdueDeliveries: 0,
+    deliveryStockShortages: 0, totalCustomers: 0, activeEmployees: 0, expiryWarningDays: 30,
     monthlySales: 0, monthlyProfit: 0, totalPurchaseCost: 0, totalLifetimePurchase: 0
   };
 
@@ -71,14 +73,59 @@ const Dashboard: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         <StatCard title="Inventory" value={stats.totalMedicines} icon={Package} color="blue" description="Total items in stock" delay={0} onClick={() => navigate('/inventory')} />
         <StatCard title="Low Stock" value={stats.lowStock} icon={AlertTriangle} color="orange" alert={stats.lowStock > 0} description="Items needing restock" delay={0.1} onClick={() => navigate('/inventory')} />
-        <StatCard title="Expiring" value={stats.expiringSoon} icon={Clock} color="orange" alert={stats.expiringSoon > 0} description="Within 15 days" delay={0.2} />
+        <StatCard title="Out of Stock" value={stats.outOfStock} icon={AlertTriangle} color="red" alert={stats.outOfStock > 0} description="Unavailable items" delay={0.15} onClick={() => navigate('/inventory')} />
+        <StatCard title="Expiring" value={stats.expiringSoon} icon={Clock} color="orange" alert={stats.expiringSoon > 0} description={`Within ${stats.expiryWarningDays} days`} delay={0.2} />
         <StatCard title="Expired" value={stats.expired} icon={AlertTriangle} color="red" alert={stats.expired > 0} description="Past expiry date" delay={0.3} />
+        <StatCard title="Today's Deliveries" value={stats.todayDeliveries} icon={Truck} color="blue" alert={stats.overdueDeliveries > 0} description="Due today" delay={0.35} onClick={() => navigate('/deliveries')} />
+        <StatCard title="Upcoming Deliveries" value={stats.upcomingDeliveries} icon={Truck} color="blue" description="Scheduled soon" delay={0.4} onClick={() => navigate('/deliveries')} />
+        <StatCard title="Delivery Shortages" value={stats.deliveryStockShortages} icon={AlertTriangle} color="red" alert={stats.deliveryStockShortages > 0} description="Need attention" delay={0.45} onClick={() => navigate('/deliveries')} />
+        <StatCard title="Customers" value={stats.totalCustomers} icon={Users} color="blue" description="Registered clients" delay={0.5} onClick={() => navigate('/customers')} />
+        <StatCard title="Active Employees" value={stats.activeEmployees} icon={UserCircle} color="green" description="Staff accounts" delay={0.55} onClick={() => navigate('/employees')} />
         <StatCard title="Total Purchase" value={formatCurrency(stats.totalLifetimePurchase)} icon={History} color="blue" description="Lifetime purchase cost" delay={0.4} />
         <StatCard title="Unsold Stock" value={formatCurrency(stats.totalPurchaseCost)} icon={TrendingUp} color="orange" description="Current stock value" delay={0.5} />
         <StatCard title="Monthly Revenue" value={formatCurrency(stats.monthlySales)} icon={DollarSign} color="green" description="Total revenue this month" delay={0.6} />
         {systemInfo && (
           <StatCard title="System Status" value="Online" icon={Server} color="blue" description={`Node: ${systemInfo.nodeVersion}`} delay={0.7} />
         )}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+        <AlertPanel
+          title="Inventory Alerts"
+          description="Medicines requiring stock or expiry action"
+          empty="No inventory alerts"
+          items={(data?.inventoryAlerts || []).map((item) => ({
+            id: item.id,
+            title: item.name,
+            meta: `${item.status.replace(/_/g, ' ')} • Qty ${item.quantity}`,
+            tone: item.status === 'expired' || item.status === 'out_of_stock' ? 'red' : 'orange',
+            onClick: () => navigate('/inventory'),
+          }))}
+        />
+        <AlertPanel
+          title="Upcoming Deliveries"
+          description="Next customer medicine schedules"
+          empty="No upcoming deliveries"
+          items={(data?.upcomingDeliveries || []).map((delivery) => ({
+            id: delivery.id,
+            title: delivery.customerName,
+            meta: `${delivery.medicineName} • ${format(new Date(delivery.deliveryDate), 'MMM dd')}`,
+            tone: delivery.timingStatus === 'overdue' ? 'red' : delivery.timingStatus === 'due_today' ? 'orange' : 'blue',
+            onClick: () => navigate('/deliveries'),
+          }))}
+        />
+        <AlertPanel
+          title="Delivery Stock Problems"
+          description={`${stats.deliveryStockShortages} delivery records need stock review`}
+          empty="No delivery stock problems"
+          items={(data?.deliveryStockProblems || []).map((delivery) => ({
+            id: delivery.id,
+            title: delivery.customerName,
+            meta: `${delivery.medicineName}: required ${delivery.requiredQuantity}, available ${delivery.availableQuantity}`,
+            tone: 'red',
+            onClick: () => navigate('/deliveries'),
+          }))}
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -237,5 +284,34 @@ const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, tr
     </motion.div>
   );
 };
+
+interface AlertPanelProps {
+  title: string;
+  description: string;
+  empty: string;
+  items: { id: string; title: string; meta: string; tone: 'red' | 'orange' | 'blue'; onClick: () => void }[];
+}
+
+const AlertPanel: React.FC<AlertPanelProps> = ({ title, description, empty, items }) => (
+  <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm shadow-gray-200/50">
+    <div className="mb-5">
+      <h3 className="text-base font-black text-gray-900 tracking-tight">{title}</h3>
+      <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mt-1">{description}</p>
+    </div>
+    <div className="space-y-3">
+      {items.map((item) => (
+        <button key={item.id} onClick={item.onClick} className="w-full text-left flex items-center gap-3 p-3 rounded-2xl bg-gray-50 hover:bg-white border border-transparent hover:border-gray-100 transition-all group">
+          <div className={cn("w-2 h-2 rounded-full shrink-0", item.tone === 'red' ? 'bg-red-500' : item.tone === 'orange' ? 'bg-orange-500' : 'bg-blue-500')} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-gray-900 truncate">{item.title}</p>
+            <p className="text-xs text-gray-400 font-medium truncate capitalize">{item.meta}</p>
+          </div>
+          <ChevronRight size={16} className="text-gray-300 group-hover:text-blue-600" />
+        </button>
+      ))}
+      {items.length === 0 && <div className="py-8 text-center text-xs font-bold uppercase tracking-widest text-gray-300">{empty}</div>}
+    </div>
+  </motion.div>
+);
 
 export default Dashboard;

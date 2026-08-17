@@ -26,6 +26,7 @@ const tablesWithGeneratedIds = new Set([
   'sale_items',
   'purchase_records',
   'audit_logs',
+  'customer_deliveries',
 ]);
 
 function normalizeParam(value: any) {

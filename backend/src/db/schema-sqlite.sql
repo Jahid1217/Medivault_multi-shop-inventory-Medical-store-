@@ -18,8 +18,21 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(255) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'employee')),
   shop_id TEXT NOT NULL,
+  phone VARCHAR(50),
+  address TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  nid_number VARCHAR(50),
+  profile_picture_key TEXT,
+  profile_picture_name VARCHAR(255),
+  profile_picture_type VARCHAR(100),
+  profile_picture_size INTEGER,
+  nid_document_key TEXT,
+  nid_document_name VARCHAR(255),
+  nid_document_type VARCHAR(100),
+  nid_document_size INTEGER,
   salary DECIMAL(12, 2) DEFAULT 0,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Medicines table
@@ -93,6 +106,20 @@ CREATE TABLE IF NOT EXISTS purchase_records (
   purchase_price DECIMAL(12, 2) NOT NULL,
   total_cost DECIMAL(12, 2) NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Customer delivery schedule table
+CREATE TABLE IF NOT EXISTS customer_deliveries (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  customer_id TEXT NOT NULL,
+  medicine_id TEXT NOT NULL,
+  required_quantity INTEGER NOT NULL CHECK (required_quantity > 0),
+  delivery_date DATE NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'prepared', 'completed', 'cancelled')),
+  notes TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Audit logs table

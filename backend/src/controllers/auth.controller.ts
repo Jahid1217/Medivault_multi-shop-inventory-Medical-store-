@@ -4,6 +4,27 @@ import { query } from '../db/index.js';
 import { generateToken } from '../middleware/auth.js';
 import { AuthRequest } from '../types/index.js';
 
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+function userResponse(user: any) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    shopId: user.shop_id,
+    salary: Number(user.salary || 0),
+    phone: user.phone,
+    address: user.address,
+    status: user.status,
+    profilePictureKey: user.profile_picture_key,
+    createdAt: user.created_at,
+    updatedAt: user.updated_at,
+  };
+}
+
 export async function register(req: AuthRequest, res: Response) {
   try {
     const { name, email, password, shopName } = req.body;
@@ -12,10 +33,15 @@ export async function register(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'All fields are required.' });
     }
 
+    const normalizedEmail = normalizeEmail(email);
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
     // Check if email already exists
-    const existingUser = await query('SELECT id FROM users WHERE email = $1', [email]);
+    const existingUser = await query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [normalizedEmail]);
     if (existingUser.rows.length > 0) {
-      return res.status(409).json({ error: 'This email is already registered.' });
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in instead.' });
     }
 
     // Hash password
@@ -33,7 +59,7 @@ export async function register(req: AuthRequest, res: Response) {
     const userResult = await query(
       `INSERT INTO users (email, password_hash, name, role, shop_id, salary, created_at)
        VALUES ($1, $2, $3, 'admin', $4, 0, NOW()) RETURNING id, email, name, role, shop_id, salary, created_at`,
-      [email, passwordHash, name, shopId]
+      [normalizedEmail, passwordHash, name, shopId]
     );
     const user = userResult.rows[0];
 
@@ -55,13 +81,7 @@ export async function register(req: AuthRequest, res: Response) {
     return res.status(201).json({
       token,
       user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        shopId: user.shop_id,
-        salary: Number(user.salary),
-        createdAt: user.created_at,
+        ...userResponse(user),
       },
       shop: {
         id: shopData.rows[0].id,
@@ -73,6 +93,9 @@ export async function register(req: AuthRequest, res: Response) {
     });
   } catch (error: any) {
     console.error('Register error:', error);
+    if (error?.code === '23505' || String(error?.message || '').includes('UNIQUE')) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in instead.' });
+    }
     return res.status(500).json({ error: 'Failed to register.' });
   }
 }
@@ -85,10 +108,12 @@ export async function login(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
+    const normalizedEmail = normalizeEmail(email);
+
     // Find user
     const result = await query(
-      'SELECT id, email, password_hash, name, role, shop_id, salary, created_at FROM users WHERE email = $1',
-      [email]
+      'SELECT id, email, password_hash, name, role, shop_id, salary, phone, address, status, profile_picture_key, created_at, updated_at FROM users WHERE LOWER(email) = LOWER($1)',
+      [normalizedEmail]
     );
 
     if (result.rows.length === 0) {
@@ -118,13 +143,7 @@ export async function login(req: AuthRequest, res: Response) {
     return res.json({
       token,
       user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        shopId: user.shop_id,
-        salary: Number(user.salary),
-        createdAt: user.created_at,
+        ...userResponse(user),
       },
       shop: shopData.rows[0]
         ? {
@@ -147,7 +166,7 @@ export async function getMe(req: AuthRequest, res: Response) {
     const userId = req.user!.id;
 
     const userResult = await query(
-      'SELECT id, email, name, role, shop_id, salary, created_at FROM users WHERE id = $1',
+      'SELECT id, email, name, role, shop_id, salary, phone, address, status, profile_picture_key, created_at, updated_at FROM users WHERE id = $1',
       [userId]
     );
 
@@ -160,13 +179,7 @@ export async function getMe(req: AuthRequest, res: Response) {
 
     return res.json({
       user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        shopId: user.shop_id,
-        salary: Number(user.salary),
-        createdAt: user.created_at,
+        ...userResponse(user),
       },
       shop: shopResult.rows[0]
         ? {
@@ -193,11 +206,50 @@ export async function updateProfile(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Name is required.' });
     }
 
-    await query('UPDATE users SET name = $1 WHERE id = $2', [name, userId]);
+    await query('UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2', [name, userId]);
 
     return res.json({ message: 'Profile updated successfully.' });
   } catch (error: any) {
     console.error('UpdateProfile error:', error);
     return res.status(500).json({ error: 'Failed to update profile.' });
+  }
+}
+
+export async function changePassword(req: AuthRequest, res: Response) {
+  try {
+    const userId = req.user!.id;
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return res.status(400).json({ error: 'Current password, new password, and confirmation are required.' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters long.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'New password and confirmation do not match.' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ error: 'New password must be different from your current password.' });
+    }
+
+    const result = await query('SELECT password_hash FROM users WHERE id = $1', [userId]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const validPassword = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+    if (!validPassword) {
+      return res.status(400).json({ error: 'Current password is incorrect.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(newPassword, salt);
+    await query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [passwordHash, userId]);
+
+    return res.json({ message: 'Password changed successfully.' });
+  } catch (error: any) {
+    console.error('ChangePassword error:', error);
+    return res.status(500).json({ error: 'Failed to change password.' });
   }
 }

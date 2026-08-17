@@ -67,7 +67,7 @@ const POS: React.FC = () => {
 
   const addToCart = (medicine: Medicine) => {
     if (medicine.quantity <= 0) return;
-    const isExpired = isBefore(new Date(medicine.expiryDate), new Date());
+    const isExpired = medicine.status === 'expired' || isBefore(new Date(medicine.expiryDate), new Date());
     if (isExpired) return;
     setCart(prev => {
       const existing = prev.find(item => item.medicineId === medicine.id);
@@ -133,8 +133,8 @@ const POS: React.FC = () => {
   const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); };
 
   const filteredMedicines = medicines.filter(m => {
-    const isExpired = isBefore(new Date(m.expiryDate), new Date());
-    if (isExpired) return false;
+    const isExpired = m.status === 'expired' || isBefore(new Date(m.expiryDate), new Date());
+    if (isExpired || m.status === 'out_of_stock') return false;
     return (m.name.toLowerCase().includes(searchTerm.toLowerCase()) || m.barcode?.includes(searchTerm)) && m.quantity > 0;
   });
 

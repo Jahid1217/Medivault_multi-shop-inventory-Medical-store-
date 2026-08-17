@@ -12,8 +12,13 @@ export interface UserProfile {
   role: 'admin' | 'employee';
   shopId: string;
   name: string;
+  phone?: string;
+  address?: string;
+  status?: 'active' | 'inactive';
+  profilePictureKey?: string;
   salary?: number;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Medicine {
@@ -37,7 +42,53 @@ export interface Medicine {
   reorderLevel?: number;
   storageLocation?: string;
   notes?: string;
+  status?: 'in_stock' | 'low_stock' | 'out_of_stock' | 'expiring_soon' | 'expired';
   createdAt?: string;
+}
+
+export interface Employee {
+  uid: string;
+  employeeId: string;
+  email: string;
+  name: string;
+  role: 'employee';
+  shopId: string;
+  phone?: string;
+  address?: string;
+  status: 'active' | 'inactive';
+  salary: number;
+  nidNumber?: string;
+  profilePicture?: FileReference | null;
+  nidDocument?: FileReference | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface FileReference {
+  key: string;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+export interface CustomerDelivery {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone?: string;
+  medicineId: string;
+  medicineName: string;
+  medicineStrength?: string;
+  requiredQuantity: number;
+  availableQuantity: number;
+  cumulativeRequired: number;
+  deliveryDate: string;
+  deliveryStatus: 'scheduled' | 'prepared' | 'completed' | 'cancelled';
+  timingStatus: 'overdue' | 'due_today' | 'due_soon' | 'upcoming';
+  stockStatus: 'available' | 'unavailable' | 'insufficient' | 'future_shortage';
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SaleItem {
@@ -97,8 +148,16 @@ export interface DashboardData {
   stats: {
     totalMedicines: number;
     lowStock: number;
+    outOfStock: number;
     expired: number;
     expiringSoon: number;
+    todayDeliveries: number;
+    upcomingDeliveries: number;
+    overdueDeliveries: number;
+    deliveryStockShortages: number;
+    totalCustomers: number;
+    activeEmployees: number;
+    expiryWarningDays: number;
     monthlySales: number;
     monthlyProfit: number;
     totalPurchaseCost: number;
@@ -119,4 +178,15 @@ export interface DashboardData {
     category: string;
     quantity: number;
   }[];
+  inventoryAlerts: {
+    id: string;
+    name: string;
+    category?: string;
+    quantity: number;
+    reorderLevel: number;
+    expiryDate: string;
+    status: string;
+  }[];
+  upcomingDeliveries: CustomerDelivery[];
+  deliveryStockProblems: CustomerDelivery[];
 }

@@ -15,8 +15,15 @@ export interface UserProfile {
   name: string;
   role: 'admin' | 'employee';
   shop_id: string;
+  phone: string | null;
+  address: string | null;
+  status: 'active' | 'inactive';
+  nid_number: string | null;
+  profile_picture_key: string | null;
+  nid_document_key: string | null;
   salary: number;
   created_at: string;
+  updated_at: string;
 }
 
 export interface Medicine {
@@ -40,7 +47,21 @@ export interface Medicine {
   reorder_level: number;
   storage_location: string | null;
   notes: string | null;
+  status?: 'in_stock' | 'low_stock' | 'out_of_stock' | 'expiring_soon' | 'expired';
   created_at: string;
+}
+
+export interface CustomerDelivery {
+  id: string;
+  shop_id: string;
+  customer_id: string;
+  medicine_id: string;
+  required_quantity: number;
+  delivery_date: string;
+  status: 'scheduled' | 'prepared' | 'completed' | 'cancelled';
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SaleItem {
