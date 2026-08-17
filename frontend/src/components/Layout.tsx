@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -26,12 +26,7 @@ const Layout: React.FC = () => {
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const handleLogout = () => {
     logout();
@@ -71,7 +66,7 @@ const Layout: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row font-sans selection:bg-blue-100 selection:text-blue-900 pb-20 md:pb-0">
+    <div className="h-screen overflow-hidden bg-[#F8FAFC] font-sans selection:bg-blue-100 selection:text-blue-900">
       {/* Mobile Overlay */}
       <AnimatePresence>
         {isMobileMenuOpen && (
@@ -87,10 +82,10 @@ const Layout: React.FC = () => {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200/60 transform transition-all duration-300 ease-in-out md:relative md:translate-x-0 shadow-2xl shadow-slate-200/50 md:shadow-none",
+        "fixed inset-y-0 left-0 z-50 w-72 h-screen bg-white border-r border-slate-200/60 transform transition-all duration-300 ease-in-out md:translate-x-0 shadow-2xl shadow-slate-200/50 md:shadow-none",
         isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
       )}>
-        <div className="h-full flex flex-col">
+        <div className="h-full min-h-0 flex flex-col">
           {/* Logo Section */}
           <div className="p-8 flex items-center gap-4">
             <div className="w-12 h-12 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-200 transform hover:rotate-3 transition-transform">
@@ -111,7 +106,7 @@ const Layout: React.FC = () => {
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 px-4 space-y-1.5 overflow-y-auto scrollbar-hide">
+          <nav className="flex-1 min-h-0 px-4 space-y-1.5 overflow-y-auto scrollbar-hide">
             {filteredNavItems.map((item) => {
               const isActive = location.pathname === item.path;
               return (
@@ -175,10 +170,10 @@ const Layout: React.FC = () => {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="h-screen min-w-0 overflow-hidden md:ml-72 flex flex-col">
         {/* Header */}
         <header className={cn(
-          "sticky top-0 z-30 h-20 flex items-center justify-between px-6 md:px-10 transition-all duration-300",
+          "relative z-30 h-20 shrink-0 flex items-center justify-between px-6 md:px-10 transition-all duration-300",
           scrolled ? "bg-white/80 backdrop-blur-md border-b border-slate-200/60 shadow-sm" : "bg-transparent"
         )}>
           <div className="flex items-center gap-6">
@@ -221,7 +216,11 @@ const Layout: React.FC = () => {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-10">
+        <main
+          ref={mainScrollRef}
+          onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 20)}
+          className="flex-1 min-h-0 overflow-y-auto p-4 pb-24 md:p-10"
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
