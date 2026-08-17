@@ -4,9 +4,11 @@ import { api } from '../lib/apiClient';
 import { User, Mail, Shield, Store, Save, Loader2, Key, Camera, CheckCircle2, AlertCircle, Calendar, Hash, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { useToast } from '../components/ToastContext';
 
 const Profile: React.FC = () => {
   const { user, shop } = useAuth();
+  const { showToast } = useToast();
   const [name, setName] = useState(user?.name || '');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -19,9 +21,12 @@ const Profile: React.FC = () => {
     try {
       await api.put('/auth/profile', { name });
       setMessage({ type: 'success', text: 'Profile updated successfully!' });
+      showToast({ type: 'success', title: 'Profile updated', message: 'Your account information was saved.' });
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
     } catch (error: any) {
-      setMessage({ type: 'error', text: error.message || 'Failed to update profile.' });
+      const message = error.message || 'Failed to update profile.';
+      setMessage({ type: 'error', text: message });
+      showToast({ type: 'error', title: 'Could not update profile', message });
     } finally { setLoading(false); }
   };
 

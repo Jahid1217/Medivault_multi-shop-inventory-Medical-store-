@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { useToast } from '../components/ToastContext';
+import LoadingScreen from '../components/LoadingScreen';
 
 interface Employee {
   uid: string; email: string; name: string; role: 'admin' | 'employee'; shopId: string; salary: number; createdAt: string;
@@ -14,17 +16,21 @@ interface Employee {
 
 const Employees: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
   const isAdminUser = user?.role === 'admin';
 
   const [formData, setFormData] = useState({ name: '', email: '', password: '', role: 'employee' as 'admin' | 'employee', salary: 0 });
 
   const fetchEmployees = async () => {
-    try { const data = await api.get<Employee[]>('/employees'); setEmployees(data); } catch (err) { console.error(err); }
+    try { const data = await api.get<Employee[]>('/employees'); setEmployees(data); }
+    catch { showToast({ type: 'error', title: 'Employees could not load', message: 'Please refresh the page or try again shortly.' }); }
+    finally { setPageLoading(false); }
   };
 
   useEffect(() => { fetchEmployees(); }, []);
@@ -42,14 +48,15 @@ const Employees: React.FC = () => {
       setIsModalOpen(false);
       setEditingEmp(null);
       setFormData({ name: '', email: '', password: '', role: 'employee', salary: 0 });
+      showToast({ type: 'success', title: editingEmp ? 'Employee updated' : 'Employee added', message: `${formData.name} was saved successfully.` });
     } catch (error: any) {
-      alert(error.message || 'Error saving employee');
+      showToast({ type: 'error', title: 'Could not save employee', message: error.message || 'Please check the employee details and try again.' });
     } finally { setLoading(false); }
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to remove this employee?')) {
-      try { await api.del(`/employees/${id}`); setEmployees(prev => prev.filter(e => e.uid !== id)); } catch (error: any) { alert(error.message || 'Error deleting employee'); }
+      try { await api.del(`/employees/${id}`); setEmployees(prev => prev.filter(e => e.uid !== id)); showToast({ type: 'success', title: 'Employee removed', message: 'The employee account was removed.' }); } catch (error: any) { showToast({ type: 'error', title: 'Could not remove employee', message: error.message || 'Please try again.' }); }
     }
   };
 
@@ -65,6 +72,10 @@ const Employees: React.FC = () => {
 
   const filteredEmployees = employees.filter(e => e.name.toLowerCase().includes(searchTerm.toLowerCase()) || e.email.toLowerCase().includes(searchTerm.toLowerCase()));
   const totalSalary = employees.reduce((sum, e) => sum + (e.salary || 0), 0);
+
+  if (pageLoading) {
+    return <LoadingScreen compact title="Loading employees" message="Fetching team members and payroll details..." />;
+  }
 
   return (
     <div className="space-y-8 pb-8">

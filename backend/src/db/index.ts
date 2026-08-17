@@ -56,3 +56,33 @@ export async function getClient() {
   const client = await pool.connect();
   return client;
 }
+
+const medicineColumnMigrations = [
+  { name: 'brand_manufacturer', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
+  { name: 'strength', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'dosage_form', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'batch_lot_number', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'purchase_date', pgType: 'DATE', sqliteType: 'DATE' },
+  { name: 'unit_pack_size', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'reorder_level', pgType: 'INTEGER NOT NULL DEFAULT 0', sqliteType: 'INTEGER NOT NULL DEFAULT 0' },
+  { name: 'storage_location', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
+  { name: 'notes', pgType: 'TEXT', sqliteType: 'TEXT' },
+];
+
+export async function ensureDatabaseSchema() {
+  if (USE_SQLITE) {
+    const existing = await sqlite.query('PRAGMA table_info(medicines)');
+    const existingColumns = new Set(existing.rows.map((row: any) => row.name));
+
+    for (const column of medicineColumnMigrations) {
+      if (!existingColumns.has(column.name)) {
+        await sqlite.query(`ALTER TABLE medicines ADD COLUMN ${column.name} ${column.sqliteType}`);
+      }
+    }
+    return;
+  }
+
+  for (const column of medicineColumnMigrations) {
+    await query(`ALTER TABLE medicines ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
+  }
+}

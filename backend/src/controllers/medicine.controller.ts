@@ -6,8 +6,9 @@ export async function getMedicines(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
     const result = await query(
-      `SELECT id, shop_id, name, generic_name, category, quantity, 
-              purchase_price, selling_price, expiry_date, supplier, barcode, created_at
+      `SELECT id, shop_id, name, generic_name, brand_manufacturer, category, strength, dosage_form,
+              batch_lot_number, quantity, purchase_date, purchase_price, selling_price, expiry_date,
+              supplier, barcode, unit_pack_size, reorder_level, storage_location, notes, created_at
        FROM medicines WHERE shop_id = $1 ORDER BY created_at DESC`,
       [shopId]
     );
@@ -17,13 +18,22 @@ export async function getMedicines(req: AuthRequest, res: Response) {
       shopId: row.shop_id,
       name: row.name,
       genericName: row.generic_name,
+      brandManufacturer: row.brand_manufacturer,
       category: row.category,
+      strength: row.strength,
+      dosageForm: row.dosage_form,
+      batchLotNumber: row.batch_lot_number,
       quantity: row.quantity,
+      purchaseDate: row.purchase_date,
       purchasePrice: Number(row.purchase_price),
       sellingPrice: Number(row.selling_price),
       expiryDate: row.expiry_date,
       supplier: row.supplier,
       barcode: row.barcode,
+      unitPackSize: row.unit_pack_size,
+      reorderLevel: Number(row.reorder_level || 0),
+      storageLocation: row.storage_location,
+      notes: row.notes,
       createdAt: row.created_at,
     }));
 
@@ -37,18 +47,61 @@ export async function getMedicines(req: AuthRequest, res: Response) {
 export async function addMedicine(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
-    const { name, genericName, category, quantity, purchasePrice, sellingPrice, expiryDate, supplier, barcode } = req.body;
+    const {
+      name,
+      genericName,
+      brandManufacturer,
+      category,
+      strength,
+      dosageForm,
+      batchLotNumber,
+      quantity,
+      purchaseDate,
+      purchasePrice,
+      sellingPrice,
+      expiryDate,
+      supplier,
+      barcode,
+      unitPackSize,
+      reorderLevel,
+      storageLocation,
+      notes,
+    } = req.body;
 
-    if (!name || quantity === undefined || !sellingPrice || !expiryDate) {
-      return res.status(400).json({ error: 'Name, quantity, selling price, and expiry date are required.' });
+    if (
+      !name || !category || !strength || !dosageForm || !batchLotNumber || !supplier ||
+      !purchaseDate || quantity === undefined || purchasePrice === undefined ||
+      sellingPrice === undefined || !unitPackSize || !expiryDate || reorderLevel === undefined
+    ) {
+      return res.status(400).json({ error: 'Please complete all required medicine fields.' });
+    }
+
+    if (Number(quantity) < 0 || Number(purchasePrice) < 0 || Number(sellingPrice) < 0 || Number(reorderLevel) < 0) {
+      return res.status(400).json({ error: 'Quantity, prices, and reorder level cannot be negative.' });
+    }
+
+    if (new Date(expiryDate) < new Date(new Date().toDateString())) {
+      return res.status(400).json({ error: 'Expiry date cannot be in the past.' });
+    }
+
+    if (new Date(expiryDate) < new Date(purchaseDate)) {
+      return res.status(400).json({ error: 'Expiry date cannot be earlier than purchase date.' });
     }
 
     // Insert medicine
     const result = await query(
-      `INSERT INTO medicines (shop_id, name, generic_name, category, quantity, purchase_price, selling_price, expiry_date, supplier, barcode)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO medicines (
+         shop_id, name, generic_name, brand_manufacturer, category, strength, dosage_form,
+         batch_lot_number, quantity, purchase_date, purchase_price, selling_price, expiry_date,
+         supplier, barcode, unit_pack_size, reorder_level, storage_location, notes
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        RETURNING id, created_at`,
-      [shopId, name, genericName || null, category || null, quantity, purchasePrice || 0, sellingPrice, expiryDate, supplier || null, barcode || null]
+      [
+        shopId, name, genericName || null, brandManufacturer || null, category, strength, dosageForm,
+        batchLotNumber, Number(quantity), purchaseDate, Number(purchasePrice), Number(sellingPrice), expiryDate,
+        supplier, barcode || null, unitPackSize, Number(reorderLevel), storageLocation || null, notes || null,
+      ]
     );
 
     const medicineId = result.rows[0].id;
@@ -57,7 +110,7 @@ export async function addMedicine(req: AuthRequest, res: Response) {
     await query(
       `INSERT INTO purchase_records (shop_id, medicine_id, medicine_name, quantity, purchase_price, total_cost)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [shopId, medicineId, name, quantity, purchasePrice || 0, quantity * (purchasePrice || 0)]
+      [shopId, medicineId, name, Number(quantity), Number(purchasePrice), Number(quantity) * Number(purchasePrice)]
     );
 
     // Audit log
@@ -72,13 +125,22 @@ export async function addMedicine(req: AuthRequest, res: Response) {
       shopId,
       name,
       genericName: genericName || null,
-      category: category || null,
-      quantity,
-      purchasePrice: purchasePrice || 0,
-      sellingPrice,
+      brandManufacturer: brandManufacturer || null,
+      category,
+      strength,
+      dosageForm,
+      batchLotNumber,
+      quantity: Number(quantity),
+      purchaseDate,
+      purchasePrice: Number(purchasePrice),
+      sellingPrice: Number(sellingPrice),
       expiryDate,
-      supplier: supplier || null,
+      supplier,
       barcode: barcode || null,
+      unitPackSize,
+      reorderLevel: Number(reorderLevel),
+      storageLocation: storageLocation || null,
+      notes: notes || null,
       createdAt: result.rows[0].created_at,
     });
   } catch (error: any) {
@@ -91,7 +153,26 @@ export async function updateMedicine(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
     const { id } = req.params;
-    const { name, genericName, category, quantity, purchasePrice, sellingPrice, expiryDate, supplier, barcode } = req.body;
+    const {
+      name,
+      genericName,
+      brandManufacturer,
+      category,
+      strength,
+      dosageForm,
+      batchLotNumber,
+      quantity,
+      purchaseDate,
+      purchasePrice,
+      sellingPrice,
+      expiryDate,
+      supplier,
+      barcode,
+      unitPackSize,
+      reorderLevel,
+      storageLocation,
+      notes,
+    } = req.body;
 
     // Verify ownership
     const existing = await query('SELECT id FROM medicines WHERE id = $1 AND shop_id = $2', [id, shopId]);
@@ -99,11 +180,38 @@ export async function updateMedicine(req: AuthRequest, res: Response) {
       return res.status(404).json({ error: 'Medicine not found.' });
     }
 
+    if (
+      !name || !category || !strength || !dosageForm || !batchLotNumber || !supplier ||
+      !purchaseDate || quantity === undefined || purchasePrice === undefined ||
+      sellingPrice === undefined || !unitPackSize || !expiryDate || reorderLevel === undefined
+    ) {
+      return res.status(400).json({ error: 'Please complete all required medicine fields.' });
+    }
+
+    if (Number(quantity) < 0 || Number(purchasePrice) < 0 || Number(sellingPrice) < 0 || Number(reorderLevel) < 0) {
+      return res.status(400).json({ error: 'Quantity, prices, and reorder level cannot be negative.' });
+    }
+
+    if (new Date(expiryDate) < new Date(new Date().toDateString())) {
+      return res.status(400).json({ error: 'Expiry date cannot be in the past.' });
+    }
+
+    if (new Date(expiryDate) < new Date(purchaseDate)) {
+      return res.status(400).json({ error: 'Expiry date cannot be earlier than purchase date.' });
+    }
+
     await query(
-      `UPDATE medicines SET name = $1, generic_name = $2, category = $3, quantity = $4,
-       purchase_price = $5, selling_price = $6, expiry_date = $7, supplier = $8, barcode = $9
-       WHERE id = $10 AND shop_id = $11`,
-      [name, genericName || null, category || null, quantity, purchasePrice || 0, sellingPrice, expiryDate, supplier || null, barcode || null, id, shopId]
+      `UPDATE medicines SET name = $1, generic_name = $2, brand_manufacturer = $3, category = $4,
+       strength = $5, dosage_form = $6, batch_lot_number = $7, quantity = $8, purchase_date = $9,
+       purchase_price = $10, selling_price = $11, expiry_date = $12, supplier = $13, barcode = $14,
+       unit_pack_size = $15, reorder_level = $16, storage_location = $17, notes = $18
+       WHERE id = $19 AND shop_id = $20`,
+      [
+        name, genericName || null, brandManufacturer || null, category, strength, dosageForm,
+        batchLotNumber, Number(quantity), purchaseDate, Number(purchasePrice), Number(sellingPrice),
+        expiryDate, supplier, barcode || null, unitPackSize, Number(reorderLevel), storageLocation || null,
+        notes || null, id, shopId,
+      ]
     );
 
     // Audit log

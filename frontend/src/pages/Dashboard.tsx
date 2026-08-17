@@ -13,17 +13,22 @@ import {
 import { formatCurrency, cn } from '../lib/utils';
 import { format } from 'date-fns';
 import { motion } from 'motion/react';
+import LoadingScreen from '../components/LoadingScreen';
+import { useToast } from '../components/ToastContext';
 
 const Dashboard: React.FC = () => {
   const { shop } = useAuth();
+  const { showToast } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [systemInfo, setSystemInfo] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
     api.get<DashboardData>('/dashboard/stats')
       .then(setData)
-      .catch(err => console.error('Dashboard error:', err));
+      .catch(() => showToast({ type: 'error', title: 'Dashboard could not load', message: 'Please refresh the page or try again shortly.' }))
+      .finally(() => setLoading(false));
 
     fetch('/api/system-info')
       .then(res => res.json())
@@ -43,6 +48,10 @@ const Dashboard: React.FC = () => {
 
   const topMedicines = data?.topMedicines || [];
   const recentSales = data?.recentSales || [];
+
+  if (loading) {
+    return <LoadingScreen compact title="Loading dashboard" message="Preparing sales, stock, and system summaries..." />;
+  }
 
   return (
     <div className="space-y-8 pb-8">

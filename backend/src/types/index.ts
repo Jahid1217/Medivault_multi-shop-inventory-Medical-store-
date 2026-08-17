@@ -24,13 +24,22 @@ export interface Medicine {
   shop_id: string;
   name: string;
   generic_name: string | null;
+  brand_manufacturer: string | null;
   category: string | null;
+  strength: string | null;
+  dosage_form: string | null;
+  batch_lot_number: string | null;
   quantity: number;
+  purchase_date: string | null;
   purchase_price: number;
   selling_price: number;
   expiry_date: string;
   supplier: string | null;
   barcode: string | null;
+  unit_pack_size: string | null;
+  reorder_level: number;
+  storage_location: string | null;
+  notes: string | null;
   created_at: string;
 }
 

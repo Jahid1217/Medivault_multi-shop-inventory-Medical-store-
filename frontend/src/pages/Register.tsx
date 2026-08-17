@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../lib/apiClient';
-import { Package, Mail, Lock, User, Store, Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Package, Mail, Lock, User, Store, Loader2, ArrowRight, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useToast } from '../components/ToastContext';
 
 const Register: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -11,6 +12,8 @@ const Register: React.FC = () => {
   const [shopName, setShopName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -25,10 +28,13 @@ const Register: React.FC = () => {
         shopName,
       });
       setToken(data.token);
+      showToast({ type: 'success', title: 'Account created', message: 'Your pharmacy workspace is ready.' });
       navigate('/');
       window.location.reload();
     } catch (err: any) {
-      setError(err.message || 'Failed to register');
+      const message = err.message || 'Please review your details and try again.';
+      setError(message);
+      showToast({ type: 'error', title: 'Registration failed', message });
     } finally {
       setLoading(false);
     }
@@ -141,14 +147,22 @@ const Register: React.FC = () => {
                   </div>
                   <input
                     id="register-password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="block w-full pl-14 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-[1.25rem] focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-slate-900 font-semibold placeholder:text-slate-300"
+                    className="block w-full pl-14 pr-14 py-4 bg-slate-50 border-2 border-transparent rounded-[1.25rem] focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-slate-900 font-semibold placeholder:text-slate-300"
                     placeholder="••••••••"
                     minLength={6}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="absolute inset-y-0 right-0 pr-5 flex items-center text-slate-400 hover:text-blue-600 focus:outline-none focus:text-blue-600"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={20} strokeWidth={1.8} /> : <Eye size={20} strokeWidth={1.8} />}
+                  </button>
                 </div>
               </div>
             </div>

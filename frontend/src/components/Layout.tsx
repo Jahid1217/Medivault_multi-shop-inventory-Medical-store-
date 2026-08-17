@@ -13,15 +13,14 @@ import {
   History,
   ClipboardList,
   ChevronRight,
-  Bell,
-  Search
+  Bell
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
 const Layout: React.FC = () => {
-  const { profile, shop, logout } = useAuth();
+  const { user, shop, loading, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -49,7 +48,17 @@ const Layout: React.FC = () => {
     { name: 'Profile', path: '/profile', icon: UserCircle },
   ];
 
-  const filteredNavItems = navItems.filter(item => !item.adminOnly || profile?.role === 'admin');
+  const displayName = user?.name || user?.email || 'User';
+  const displayRole = user?.role === 'admin' ? 'Administrator' : user?.role ? 'Pharmacist' : user?.email || '';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'U';
+
+  const filteredNavItems = navItems.filter(item => !item.adminOnly || user?.role === 'admin');
   const activeItem = navItems.find(item => item.path === location.pathname) || navItems[0];
 
   const mobileNavItems = [
@@ -133,25 +142,28 @@ const Layout: React.FC = () => {
 
           {/* User Profile Section */}
           <div className="p-6 mt-auto border-t border-slate-100">
-            <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 mb-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-slate-200 to-slate-300 rounded-xl flex items-center justify-center text-slate-600 font-black text-lg shadow-inner">
-                {profile?.name?.charAt(0) || '?'}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-slate-900 truncate">{profile?.name}</p>
-                <div className="flex items-center gap-1.5">
-                  <span className={cn(
-                    "text-[10px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md",
-                    profile?.role === 'admin' ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"
-                  )}>
-                    {profile?.role}
-                  </span>
+            {loading ? (
+              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-slate-200 animate-pulse" />
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="h-3 w-28 rounded-full bg-slate-200 animate-pulse" />
+                  <div className="h-2.5 w-20 rounded-full bg-slate-200 animate-pulse" />
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 mb-4 overflow-hidden">
+                <div className="w-10 h-10 shrink-0 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-inner">
+                  {initials}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
+                  <p className="text-[11px] font-bold text-slate-500 truncate">{displayRole || user?.email || 'Pharmacist'}</p>
+                </div>
+              </div>
+            )}
             <button
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3.5 rounded-2xl text-sm font-bold text-rose-600 hover:bg-rose-50 transition-all border border-transparent hover:border-rose-100 group"
+              className="w-full flex items-center justify-center gap-3 px-4 py-3.5 rounded-2xl text-sm font-bold text-rose-600 hover:bg-rose-50 focus:bg-rose-50 focus:outline-none focus:ring-4 focus:ring-rose-500/10 transition-all border border-transparent hover:border-rose-100 focus:border-rose-100 group"
             >
               <LogOut size={20} className="group-hover:-translate-x-1 transition-transform" />
               Logout Session
@@ -187,16 +199,6 @@ const Layout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Search Bar (Visual Only) */}
-            <div className="hidden lg:flex items-center gap-2 bg-slate-100/50 border border-slate-200 rounded-2xl px-4 py-2 w-64 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10 focus-within:border-blue-500 transition-all group">
-              <Search size={18} className="text-slate-400 group-focus-within:text-blue-600" />
-              <input 
-                type="text" 
-                placeholder="Search anything..." 
-                className="bg-transparent border-none focus:ring-0 text-sm font-medium text-slate-700 w-full placeholder:text-slate-400"
-              />
-            </div>
-
             <div className="flex items-center gap-2">
               <button className="p-2.5 text-slate-500 hover:bg-slate-100 rounded-xl transition-colors relative">
                 <Bell size={20} />
@@ -205,7 +207,7 @@ const Layout: React.FC = () => {
               <div className="h-8 w-[1px] bg-slate-200 mx-1 hidden sm:block" />
               <div className="hidden sm:flex items-center gap-3 pl-2">
                 <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">{profile?.name}</p>
+                  <p className="text-xs font-bold text-slate-900 max-w-40 truncate">{displayName}</p>
                   <p className="text-[10px] font-bold text-green-600 uppercase tracking-widest flex items-center gap-1 justify-end">
                     <span className="w-1 h-1 bg-green-500 rounded-full animate-pulse" />
                     Online

@@ -21,13 +21,23 @@ export interface Medicine {
   shopId: string;
   name: string;
   genericName?: string;
+  brandManufacturer?: string;
   category?: string;
+  strength?: string;
+  dosageForm?: string;
+  batchLotNumber?: string;
   quantity: number;
+  purchaseDate?: string;
   purchasePrice: number;
   sellingPrice: number;
   expiryDate: string;
   supplier?: string;
   barcode?: string;
+  unitPackSize?: string;
+  reorderLevel?: number;
+  storageLocation?: string;
+  notes?: string;
+  createdAt?: string;
 }
 
 export interface SaleItem {

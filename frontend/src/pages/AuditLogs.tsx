@@ -6,16 +6,24 @@ import { format } from 'date-fns';
 import { ClipboardList, User, Activity, Shield, Search, Clock, ArrowUpRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import LoadingScreen from '../components/LoadingScreen';
+import { useToast } from '../components/ToastContext';
 
 const AuditLogs: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    api.get<AuditLog[]>('/audit-logs').then(data => { setLogs(data); setLoading(false); }).catch(() => setLoading(false));
+    api.get<AuditLog[]>('/audit-logs')
+      .then(data => { setLogs(data); setLoading(false); })
+      .catch(() => {
+        showToast({ type: 'error', title: 'Audit records could not load', message: 'Please refresh the page or try again shortly.' });
+        setLoading(false);
+      });
   }, [user?.role]);
 
   if (user?.role !== 'admin') {
@@ -29,6 +37,10 @@ const AuditLogs: React.FC = () => {
   }
 
   const filteredLogs = logs.filter(log => log.userName.toLowerCase().includes(searchTerm.toLowerCase()) || log.action.toLowerCase().includes(searchTerm.toLowerCase()) || log.details?.toLowerCase().includes(searchTerm.toLowerCase()));
+
+  if (loading) {
+    return <LoadingScreen compact title="Loading audit records" message="Fetching system activity and administrative changes..." />;
+  }
 
   return (
     <div className="space-y-8 pb-8">

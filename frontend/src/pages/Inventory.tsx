@@ -1,27 +1,115 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { useLocation } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { Medicine } from '../types';
-import { 
+import {
   Plus, Search, Edit2, Trash2, AlertCircle, Download, Package,
-  Scan, X, Barcode, Loader2, ArrowUpRight
+  Scan, X, Barcode, Loader2, ArrowUpRight, AlertTriangle
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import { format, isBefore, addDays } from 'date-fns';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence } from 'motion/react';
+import LoadingScreen from '../components/LoadingScreen';
+import { useToast } from '../components/ToastContext';
+
+type InventoryTab = 'active' | 'expiring' | 'expired' | 'outOfStock';
+
+interface MedicineFormData {
+  name: string;
+  genericName: string;
+  brandManufacturer: string;
+  category: string;
+  strength: string;
+  dosageForm: string;
+  batchLotNumber: string;
+  barcode: string;
+  supplier: string;
+  purchaseDate: string;
+  purchasePrice: string;
+  sellingPrice: string;
+  quantity: string;
+  unitPackSize: string;
+  expiryDate: string;
+  reorderLevel: string;
+  storageLocation: string;
+  notes: string;
+}
+
+const emptyForm: MedicineFormData = {
+  name: '',
+  genericName: '',
+  brandManufacturer: '',
+  category: '',
+  strength: '',
+  dosageForm: '',
+  batchLotNumber: '',
+  barcode: '',
+  supplier: '',
+  purchaseDate: '',
+  purchasePrice: '',
+  sellingPrice: '',
+  quantity: '',
+  unitPackSize: '',
+  expiryDate: '',
+  reorderLevel: '',
+  storageLocation: '',
+  notes: '',
+};
+
+const categoryOptions = [
+  'Analgesic',
+  'Antibiotic',
+  'Antihistamine',
+  'Antacid',
+  'Antiseptic',
+  'Cardiovascular',
+  'Dermatology',
+  'Diabetes Care',
+  'Respiratory',
+  'Vitamin & Supplement',
+];
+
+const dosageFormOptions = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', 'Ointment', 'Drops', 'Inhaler', 'Gel', 'Suspension', 'Powder', 'Solution'];
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const medicineToForm = (medicine: Medicine): MedicineFormData => ({
+  name: medicine.name || '',
+  genericName: medicine.genericName || '',
+  brandManufacturer: medicine.brandManufacturer || '',
+  category: medicine.category || '',
+  strength: medicine.strength || '',
+  dosageForm: medicine.dosageForm || '',
+  batchLotNumber: medicine.batchLotNumber || '',
+  barcode: medicine.barcode || '',
+  supplier: medicine.supplier || '',
+  purchaseDate: medicine.purchaseDate || today(),
+  purchasePrice: String(medicine.purchasePrice ?? ''),
+  sellingPrice: String(medicine.sellingPrice ?? ''),
+  quantity: String(medicine.quantity ?? ''),
+  unitPackSize: medicine.unitPackSize || '',
+  expiryDate: medicine.expiryDate || '',
+  reorderLevel: String(medicine.reorderLevel ?? 0),
+  storageLocation: medicine.storageLocation || '',
+  notes: medicine.notes || '',
+});
 
 const Inventory: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const location = useLocation();
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<Medicine | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'active' | 'expiring' | 'expired' | 'outOfStock'>('active');
+  const [pageLoading, setPageLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState<InventoryTab>('active');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [formData, setFormData] = useState<MedicineFormData>(emptyForm);
+  const [formErrors, setFormErrors] = useState<Partial<Record<keyof MedicineFormData, string>>>({});
 
   useEffect(() => {
     if (location.state?.tab) setActiveTab(location.state.tab);
@@ -29,16 +117,20 @@ const Inventory: React.FC = () => {
 
   const isAdmin = user?.role === 'admin';
 
-  const [formData, setFormData] = useState({
-    name: '', genericName: '', category: '', quantity: 0,
-    purchasePrice: 0, sellingPrice: 0, expiryDate: '', supplier: '', barcode: ''
-  });
+  const supplierOptions = useMemo(
+    () => Array.from(new Set(medicines.map((medicine) => medicine.supplier).filter(Boolean) as string[])).sort(),
+    [medicines]
+  );
 
   const fetchMedicines = async () => {
     try {
       const data = await api.get<Medicine[]>('/medicines');
       setMedicines(data);
-    } catch (err) { console.error(err); }
+    } catch {
+      showToast({ type: 'error', title: 'Inventory could not load', message: 'Please refresh the page or try again shortly.' });
+    } finally {
+      setPageLoading(false);
+    }
   };
 
   useEffect(() => { fetchMedicines(); }, []);
@@ -46,44 +138,138 @@ const Inventory: React.FC = () => {
   useEffect(() => {
     let scanner: Html5QrcodeScanner | null = null;
     if (isScannerOpen) {
-      scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false);
+      scanner = new Html5QrcodeScanner('reader', { fps: 10, qrbox: { width: 250, height: 250 } }, false);
       scanner.render(
-        (decodedText) => { setFormData(prev => ({ ...prev, barcode: decodedText })); setIsScannerOpen(false); if (scanner) scanner.clear(); },
+        (decodedText) => {
+          setFormData((prev) => ({ ...prev, barcode: decodedText }));
+          setIsScannerOpen(false);
+          showToast({ type: 'success', title: 'Barcode captured', message: decodedText });
+          if (scanner) scanner.clear();
+        },
         () => {}
       );
     }
-    return () => { if (scanner) scanner.clear().catch(err => console.error("Failed to clear scanner", err)); };
+    return () => { if (scanner) scanner.clear().catch(err => console.error('Failed to clear scanner', err)); };
   }, [isScannerOpen]);
+
+  const updateField = (field: keyof MedicineFormData, value: string) => {
+    setFormData((current) => ({ ...current, [field]: value }));
+    setFormErrors((current) => ({ ...current, [field]: undefined }));
+  };
+
+  const openCreateModal = () => {
+    setEditingMed(null);
+    setFormData({ ...emptyForm, purchaseDate: today() });
+    setFormErrors({});
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (medicine: Medicine) => {
+    setEditingMed(medicine);
+    setFormData(medicineToForm(medicine));
+    setFormErrors({});
+    setIsModalOpen(true);
+  };
+
+  const hasUnsavedChanges = () => JSON.stringify(formData) !== JSON.stringify(editingMed ? medicineToForm(editingMed) : { ...emptyForm, purchaseDate: today() });
+
+  const requestCloseModal = () => {
+    if (hasUnsavedChanges() && !window.confirm('You have unsaved medicine details. Discard them and close this form?')) return;
+    setIsModalOpen(false);
+    setEditingMed(null);
+    setFormErrors({});
+  };
+
+  const validateForm = () => {
+    const errors: Partial<Record<keyof MedicineFormData, string>> = {};
+    const required: Array<[keyof MedicineFormData, string]> = [
+      ['name', 'Medicine name is required.'],
+      ['category', 'Category is required.'],
+      ['strength', 'Strength is required.'],
+      ['dosageForm', 'Dosage form is required.'],
+      ['batchLotNumber', 'Batch / lot number is required.'],
+      ['supplier', 'Supplier is required.'],
+      ['purchaseDate', 'Purchase date is required.'],
+      ['purchasePrice', 'Purchase price is required.'],
+      ['sellingPrice', 'Selling price is required.'],
+      ['quantity', 'Quantity is required.'],
+      ['unitPackSize', 'Unit / pack size is required.'],
+      ['expiryDate', 'Expiry date is required.'],
+      ['reorderLevel', 'Reorder level is required.'],
+    ];
+
+    required.forEach(([field, message]) => {
+      if (!String(formData[field]).trim()) errors[field] = message;
+    });
+
+    const quantity = Number(formData.quantity);
+    const purchasePrice = Number(formData.purchasePrice);
+    const sellingPrice = Number(formData.sellingPrice);
+    const reorderLevel = Number(formData.reorderLevel);
+
+    if (formData.quantity && (!Number.isFinite(quantity) || quantity < 0)) errors.quantity = 'Quantity cannot be negative.';
+    if (formData.purchasePrice && (!Number.isFinite(purchasePrice) || purchasePrice < 0)) errors.purchasePrice = 'Purchase price cannot be negative.';
+    if (formData.sellingPrice && (!Number.isFinite(sellingPrice) || sellingPrice < 0)) errors.sellingPrice = 'Selling price cannot be negative.';
+    if (formData.reorderLevel && (!Number.isFinite(reorderLevel) || reorderLevel < 0)) errors.reorderLevel = 'Reorder level cannot be negative.';
+    if (formData.expiryDate && formData.expiryDate < today()) errors.expiryDate = 'Expiry date cannot be in the past.';
+    if (formData.expiryDate && formData.purchaseDate && formData.expiryDate < formData.purchaseDate) errors.expiryDate = 'Expiry date cannot be earlier than purchase date.';
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const submitPayload = () => ({
+    ...formData,
+    quantity: Number(formData.quantity),
+    purchasePrice: Number(formData.purchasePrice),
+    sellingPrice: Number(formData.sellingPrice),
+    reorderLevel: Number(formData.reorderLevel),
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    if (submitting || !validateForm()) return;
+
+    if (Number(formData.sellingPrice) < Number(formData.purchasePrice)) {
+      showToast({ type: 'info', title: 'Selling below cost', message: 'Selling price is lower than purchase price. Review margins before continuing.' });
+    }
+
+    setSubmitting(true);
     try {
       if (editingMed) {
-        if (!isAdmin) { alert("Only admins can update medicine information."); return; }
-        await api.put(`/medicines/${editingMed.id}`, formData);
+        if (!isAdmin) {
+          showToast({ type: 'error', title: 'Admin access required', message: 'Only admins can update medicine information.' });
+          return;
+        }
+        await api.put(`/medicines/${editingMed.id}`, submitPayload());
+        showToast({ type: 'success', title: 'Medicine updated', message: `${formData.name} was updated successfully.` });
       } else {
-        await api.post('/medicines', formData);
+        await api.post('/medicines', submitPayload());
+        showToast({ type: 'success', title: 'Medicine added', message: `${formData.name} is now available in inventory.` });
       }
       await fetchMedicines();
       setIsModalOpen(false);
       setEditingMed(null);
-      setFormData({ name: '', genericName: '', category: '', quantity: 0, purchasePrice: 0, sellingPrice: 0, expiryDate: '', supplier: '', barcode: '' });
+      setFormData({ ...emptyForm, purchaseDate: today() });
     } catch (error: any) {
-      alert(error.message || 'Error saving medicine');
+      showToast({ type: 'error', title: 'Could not save medicine', message: error.message || 'Please check the medicine details and try again.' });
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!isAdmin) { alert("Only admins can delete medicines."); return; }
+    if (!isAdmin) {
+      showToast({ type: 'error', title: 'Admin access required', message: 'Only admins can delete medicines.' });
+      return;
+    }
     if (window.confirm('Are you sure you want to delete this medicine?')) {
       try {
         await api.del(`/medicines/${id}`);
         setMedicines(prev => prev.filter(m => m.id !== id));
+        showToast({ type: 'success', title: 'Medicine deleted', message: 'The item was removed from inventory.' });
       } catch (error: any) {
-        alert(error.message || 'Error deleting medicine');
+        showToast({ type: 'error', title: 'Could not delete medicine', message: error.message || 'Please try again.' });
       }
     }
   };
@@ -104,6 +290,56 @@ const Inventory: React.FC = () => {
            m.barcode?.includes(searchTerm);
   });
 
+  const renderField = (
+    field: keyof MedicineFormData,
+    label: string,
+    options: {
+      required?: boolean;
+      type?: string;
+      placeholder?: string;
+      list?: string;
+      min?: string;
+      step?: string;
+      textarea?: boolean;
+    } = {}
+  ) => (
+    <div className="space-y-1.5">
+      <label htmlFor={`medicine-${field}`} className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">
+        {label}{options.required ? ' *' : ''}
+      </label>
+      {options.textarea ? (
+        <textarea
+          id={`medicine-${field}`}
+          value={formData[field]}
+          onChange={(e) => updateField(field, e.target.value)}
+          className={cn('w-full px-4 py-3 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none text-gray-900 font-medium resize-none min-h-28', formErrors[field] && 'border-rose-300 bg-rose-50/50')}
+          placeholder={options.placeholder}
+          aria-invalid={Boolean(formErrors[field])}
+          aria-describedby={formErrors[field] ? `medicine-${field}-error` : undefined}
+        />
+      ) : (
+        <input
+          id={`medicine-${field}`}
+          type={options.type || 'text'}
+          list={options.list}
+          min={options.min}
+          step={options.step}
+          value={formData[field]}
+          onChange={(e) => updateField(field, e.target.value)}
+          className={cn('w-full px-4 py-3 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none text-gray-900 font-medium placeholder:text-gray-300', formErrors[field] && 'border-rose-300 bg-rose-50/50')}
+          placeholder={options.placeholder}
+          aria-invalid={Boolean(formErrors[field])}
+          aria-describedby={formErrors[field] ? `medicine-${field}-error` : undefined}
+        />
+      )}
+      {formErrors[field] && <p id={`medicine-${field}-error`} className="text-xs font-bold text-rose-600 ml-1">{formErrors[field]}</p>}
+    </div>
+  );
+
+  if (pageLoading) {
+    return <LoadingScreen compact title="Loading inventory" message="Fetching medicines, stock levels, and expiry status..." />;
+  }
+
   return (
     <div className="space-y-8 pb-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -113,7 +349,7 @@ const Inventory: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button className="flex items-center gap-2 px-5 py-2.5 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-600 hover:bg-gray-50 transition-all shadow-sm active:scale-[0.98]"><Download size={18} className="text-blue-500" /> Export CSV</button>
-          <button onClick={() => { setEditingMed(null); setFormData({ name: '', genericName: '', category: '', quantity: 0, purchasePrice: 0, sellingPrice: 0, expiryDate: '', supplier: '', barcode: '' }); setIsModalOpen(true); }} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-[0.98]"><Plus size={18} /> Add New Medicine</button>
+          <button onClick={openCreateModal} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-[0.98]"><Plus size={18} /> Add New Medicine</button>
         </div>
       </div>
 
@@ -122,9 +358,9 @@ const Inventory: React.FC = () => {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
           <input type="text" placeholder="Search by name, generic, or barcode..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none transition-all text-gray-900 placeholder-gray-400 font-medium" />
         </div>
-        <div className="flex items-center gap-2 p-1 bg-gray-50 rounded-2xl">
+        <div className="flex items-center gap-2 p-1 bg-gray-50 rounded-2xl overflow-x-auto">
           {(['active', 'expiring', 'expired', 'outOfStock'] as const).map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} className={cn("px-6 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all", activeTab === tab ? (tab === 'expired' ? "bg-white text-red-600 shadow-sm" : tab === 'expiring' ? "bg-white text-orange-600 shadow-sm" : "bg-white text-blue-600 shadow-sm") : "text-gray-400 hover:text-gray-600")}>{tab === 'outOfStock' ? 'Out of Stock' : tab.charAt(0).toUpperCase() + tab.slice(1)}</button>
+            <button key={tab} onClick={() => setActiveTab(tab)} className={cn('px-6 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all whitespace-nowrap', activeTab === tab ? (tab === 'expired' ? 'bg-white text-red-600 shadow-sm' : tab === 'expiring' ? 'bg-white text-orange-600 shadow-sm' : 'bg-white text-blue-600 shadow-sm') : 'text-gray-400 hover:text-gray-600')}>{tab === 'outOfStock' ? 'Out of Stock' : tab.charAt(0).toUpperCase() + tab.slice(1)}</button>
           ))}
         </div>
       </div>
@@ -145,15 +381,16 @@ const Inventory: React.FC = () => {
             <tbody className="divide-y divide-gray-50">
               <AnimatePresence mode="popLayout">
                 {filteredMedicines.map((med) => {
-                  const isLow = med.quantity <= 10;
+                  const reorderLevel = med.reorderLevel ?? 10;
+                  const isLow = med.quantity <= reorderLevel;
                   const isExpired = isBefore(new Date(med.expiryDate), new Date());
                   const isExpiringSoon = isBefore(new Date(med.expiryDate), addDays(new Date(), 15)) && !isExpired;
                   return (
                     <motion.tr layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} key={med.id} className="hover:bg-gray-50/50 transition-colors group">
-                      <td className="px-8 py-6"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 border border-blue-100 group-hover:bg-white transition-colors"><Package size={24} /></div><div><p className="text-sm font-black text-gray-900 tracking-tight group-hover:text-blue-600 transition-colors">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.genericName || 'No generic name'}</p></div></div></td>
-                      <td className="px-8 py-6"><div className="flex flex-col"><span className={cn("text-sm font-black tracking-tight", isLow ? "text-orange-600" : "text-gray-900")}>{med.quantity} Units</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.category}</span></div></td>
+                      <td className="px-8 py-6"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 border border-blue-100 group-hover:bg-white transition-colors"><Package size={24} /></div><div><p className="text-sm font-black text-gray-900 tracking-tight group-hover:text-blue-600 transition-colors">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.strength ? `${med.strength} • ` : ''}{med.genericName || 'No generic name'}</p></div></div></td>
+                      <td className="px-8 py-6"><div className="flex flex-col"><span className={cn('text-sm font-black tracking-tight', isLow ? 'text-orange-600' : 'text-gray-900')}>{med.quantity} {med.unitPackSize || 'Units'}</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.category}</span></div></td>
                       <td className="px-8 py-6"><div className="flex flex-col"><span className="text-sm font-black text-gray-900 tracking-tight">{formatCurrency(med.sellingPrice)}</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Cost: {formatCurrency(med.purchasePrice)}</span></div></td>
-                      <td className="px-8 py-6"><div className="flex flex-col"><span className={cn("text-sm font-bold", isExpired ? "text-red-600" : isExpiringSoon ? "text-orange-600" : "text-gray-700")}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Valid Until</span></div></td>
+                      <td className="px-8 py-6"><div className="flex flex-col"><span className={cn('text-sm font-bold', isExpired ? 'text-red-600' : isExpiringSoon ? 'text-orange-600' : 'text-gray-700')}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</span><span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Batch: {med.batchLotNumber || 'N/A'}</span></div></td>
                       <td className="px-8 py-6">
                         {isExpired ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-red-50 text-red-600 rounded-xl uppercase tracking-wider border border-red-100"><AlertCircle size={12} /> Expired</span>
                         : isExpiringSoon ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Expiring</span>
@@ -163,7 +400,7 @@ const Inventory: React.FC = () => {
                       <td className="px-8 py-6 text-right">
                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
                           {isAdmin && (<>
-                            <button onClick={() => { setEditingMed(med); setFormData({ name: med.name, genericName: med.genericName || '', category: med.category || '', quantity: med.quantity, purchasePrice: med.purchasePrice, sellingPrice: med.sellingPrice, expiryDate: med.expiryDate, supplier: med.supplier || '', barcode: med.barcode || '' }); setIsModalOpen(true); }} className="p-2.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all border border-transparent hover:border-blue-100" title="Edit"><Edit2 size={18} /></button>
+                            <button onClick={() => openEditModal(med)} className="p-2.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all border border-transparent hover:border-blue-100" title="Edit"><Edit2 size={18} /></button>
                             <button onClick={() => handleDelete(med.id)} className="p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all border border-transparent hover:border-red-100" title="Delete"><Trash2 size={18} /></button>
                           </>)}
                         </div>
@@ -179,15 +416,16 @@ const Inventory: React.FC = () => {
         <div className="md:hidden divide-y divide-gray-50">
           <AnimatePresence mode="popLayout">
             {filteredMedicines.map((med) => {
-              const isLow = med.quantity <= 10;
+              const reorderLevel = med.reorderLevel ?? 10;
+              const isLow = med.quantity <= reorderLevel;
               const isExpired = isBefore(new Date(med.expiryDate), new Date());
               const isExpiringSoon = isBefore(new Date(med.expiryDate), addDays(new Date(), 15)) && !isExpired;
               return (
                 <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} key={med.id} className="p-6 space-y-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 border border-blue-100"><Package size={20} /></div>
-                      <div><p className="text-sm font-black text-gray-900">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{med.genericName || 'No generic name'}</p></div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 border border-blue-100 shrink-0"><Package size={20} /></div>
+                      <div className="min-w-0"><p className="text-sm font-black text-gray-900 truncate">{med.name}</p><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest truncate">{med.genericName || 'No generic name'}</p></div>
                     </div>
                     {isExpired ? <span className="px-2 py-1 text-[8px] font-black bg-red-50 text-red-600 rounded-lg uppercase border border-red-100">Expired</span>
                     : isExpiringSoon ? <span className="px-2 py-1 text-[8px] font-black bg-orange-50 text-orange-600 rounded-lg uppercase border border-orange-100">Expiring</span>
@@ -195,14 +433,14 @@ const Inventory: React.FC = () => {
                     : <span className="px-2 py-1 text-[8px] font-black bg-green-50 text-green-600 rounded-lg uppercase border border-green-100">In Stock</span>}
                   </div>
                   <div className="grid grid-cols-2 gap-4 py-2">
-                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Stock Level</p><p className={cn("text-xs font-black", isLow ? "text-orange-600" : "text-gray-900")}>{med.quantity} Units <span className="text-[10px] text-gray-400 font-medium lowercase">({med.category})</span></p></div>
+                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Stock Level</p><p className={cn('text-xs font-black', isLow ? 'text-orange-600' : 'text-gray-900')}>{med.quantity} {med.unitPackSize || 'Units'}</p></div>
                     <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Selling Price</p><p className="text-xs font-black text-gray-900">{formatCurrency(med.sellingPrice)}</p></div>
-                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Expiry Date</p><p className={cn("text-xs font-bold", isExpired ? "text-red-600" : isExpiringSoon ? "text-orange-600" : "text-gray-700")}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</p></div>
-                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Purchase Price</p><p className="text-xs font-black text-gray-900">{formatCurrency(med.purchasePrice)}</p></div>
+                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Expiry Date</p><p className={cn('text-xs font-bold', isExpired ? 'text-red-600' : isExpiringSoon ? 'text-orange-600' : 'text-gray-700')}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</p></div>
+                    <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Batch</p><p className="text-xs font-black text-gray-900 truncate">{med.batchLotNumber || 'N/A'}</p></div>
                   </div>
                   {isAdmin && (
                     <div className="flex items-center gap-2 pt-2">
-                      <button onClick={() => { setEditingMed(med); setFormData({ name: med.name, genericName: med.genericName || '', category: med.category || '', quantity: med.quantity, purchasePrice: med.purchasePrice, sellingPrice: med.sellingPrice, expiryDate: med.expiryDate, supplier: med.supplier || '', barcode: med.barcode || '' }); setIsModalOpen(true); }} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all flex items-center justify-center gap-2"><Edit2 size={14} /> Edit</button>
+                      <button onClick={() => openEditModal(med)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all flex items-center justify-center gap-2"><Edit2 size={14} /> Edit</button>
                       <button onClick={() => handleDelete(med.id)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-50 hover:text-red-600 transition-all flex items-center justify-center gap-2"><Trash2 size={14} /> Delete</button>
                     </div>
                   )}
@@ -216,33 +454,76 @@ const Inventory: React.FC = () => {
         )}
       </div>
 
-      {/* Add/Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden border border-white">
-            <div className="px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
-              <div><h3 className="text-xl font-black text-gray-900 tracking-tight">{editingMed ? 'Edit Medicine' : 'Add New Medicine'}</h3><p className="text-xs text-gray-500 font-medium">Fill in the details below to update your inventory</p></div>
-              <button onClick={() => setIsModalOpen(false)} className="w-10 h-10 flex items-center justify-center bg-white border border-gray-100 rounded-2xl text-gray-400 hover:text-gray-600 hover:shadow-md transition-all"><X size={20} /></button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-8 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Medicine Name *</label><input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-medium" placeholder="e.g. Paracetamol" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Generic Name</label><input type="text" value={formData.genericName} onChange={(e) => setFormData({...formData, genericName: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-medium" placeholder="e.g. Acetaminophen" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Category</label><input type="text" value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-medium" placeholder="e.g. Painkiller" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Quantity *</label><input required type="number" value={formData.quantity || ''} onChange={(e) => { const val = parseInt(e.target.value); setFormData({...formData, quantity: isNaN(val) ? 0 : val}); }} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-black" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Purchase Price (৳) *</label><input required type="number" step="0.01" value={formData.purchasePrice || ''} onChange={(e) => { const val = parseFloat(e.target.value); setFormData({...formData, purchasePrice: isNaN(val) ? 0 : val}); }} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-black" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Selling Price (৳) *</label><input required type="number" step="0.01" value={formData.sellingPrice || ''} onChange={(e) => { const val = parseFloat(e.target.value); setFormData({...formData, sellingPrice: isNaN(val) ? 0 : val}); }} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-black" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Expiry Date *</label><input required type="date" value={formData.expiryDate} onChange={(e) => setFormData({...formData, expiryDate: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-bold" /></div>
-                <div className="space-y-1.5"><label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Barcode / SKU</label><div className="flex gap-3"><div className="relative flex-1 group"><Barcode className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={20} /><input type="text" value={formData.barcode} onChange={(e) => setFormData({...formData, barcode: e.target.value})} className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-gray-900 font-medium" placeholder="Scan or type code" /></div><button type="button" onClick={() => setIsScannerOpen(true)} className="w-12 h-12 flex items-center justify-center bg-blue-50 text-blue-600 rounded-2xl hover:bg-blue-100 transition-all active:scale-95 border border-blue-100"><Scan size={24} /></button></div></div>
+      <datalist id="medicine-category-options">
+        {categoryOptions.map((option) => <option key={option} value={option} />)}
+      </datalist>
+      <datalist id="medicine-supplier-options">
+        {supplierOptions.map((option) => <option key={option} value={option} />)}
+      </datalist>
+
+      <AnimatePresence>
+        {isModalOpen && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={requestCloseModal} className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative z-10 bg-white rounded-[2rem] shadow-2xl w-full max-w-5xl overflow-hidden border border-white max-h-[92vh] flex flex-col">
+              <div className="px-6 md:px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
+                <div><h3 className="text-xl font-black text-gray-900 tracking-tight">{editingMed ? 'Edit Medicine' : 'Add New Medicine'}</h3><p className="text-xs text-gray-500 font-medium">Complete the inventory and purchasing details below.</p></div>
+                <button type="button" onClick={requestCloseModal} className="w-10 h-10 flex items-center justify-center bg-white border border-gray-100 rounded-2xl text-gray-400 hover:text-gray-600 hover:shadow-md transition-all focus:outline-none focus:ring-4 focus:ring-blue-500/10"><X size={20} /></button>
               </div>
-              <div className="pt-6 flex items-center justify-end gap-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-3 text-sm font-bold text-gray-400 hover:text-gray-600 transition-colors">Discard Changes</button>
-                <button type="submit" disabled={loading} className="px-8 py-3 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 active:scale-[0.98]">{loading ? <Loader2 className="animate-spin" size={20} /> : (editingMed ? 'Update Inventory' : 'Add to Inventory')}</button>
-              </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
+              <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-6 overflow-y-auto">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
+                  {renderField('name', 'Medicine Name', { required: true, placeholder: 'e.g. Paracetamol' })}
+                  {renderField('genericName', 'Generic Name', { placeholder: 'e.g. Acetaminophen' })}
+                  {renderField('brandManufacturer', 'Brand / Manufacturer', { placeholder: 'e.g. GSK' })}
+                  {renderField('category', 'Category', { required: true, placeholder: 'Search or enter category', list: 'medicine-category-options' })}
+                  {renderField('strength', 'Strength', { required: true, placeholder: 'e.g. 500mg' })}
+                  <div className="space-y-1.5">
+                    <label htmlFor="medicine-dosageForm" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Dosage Form *</label>
+                    <select id="medicine-dosageForm" value={formData.dosageForm} onChange={(e) => updateField('dosageForm', e.target.value)} className={cn('w-full px-4 py-3 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none text-gray-900 font-medium', formErrors.dosageForm && 'border-rose-300 bg-rose-50/50')} aria-invalid={Boolean(formErrors.dosageForm)} aria-describedby={formErrors.dosageForm ? 'medicine-dosageForm-error' : undefined}>
+                      <option value="">Select dosage form</option>
+                      {dosageFormOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                    {formErrors.dosageForm && <p id="medicine-dosageForm-error" className="text-xs font-bold text-rose-600 ml-1">{formErrors.dosageForm}</p>}
+                  </div>
+                  {renderField('batchLotNumber', 'Batch / Lot Number', { required: true, placeholder: 'e.g. LOT-2026-08' })}
+                  <div className="space-y-1.5">
+                    <label htmlFor="medicine-barcode" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Barcode / SKU</label>
+                    <div className="flex gap-3">
+                      <div className="relative flex-1 group">
+                        <Barcode className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={20} />
+                        <input id="medicine-barcode" type="text" value={formData.barcode} onChange={(e) => updateField('barcode', e.target.value)} className="w-full pl-12 pr-4 py-3 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none text-gray-900 font-medium" placeholder="Scan or type code" />
+                      </div>
+                      <button type="button" onClick={() => setIsScannerOpen(true)} className="w-12 h-12 flex items-center justify-center bg-blue-50 text-blue-600 rounded-2xl hover:bg-blue-100 transition-all active:scale-95 border border-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-500/10" aria-label="Scan barcode"><Scan size={24} /></button>
+                    </div>
+                  </div>
+                  {renderField('supplier', 'Supplier', { required: true, placeholder: 'Search or enter supplier', list: 'medicine-supplier-options' })}
+                  {renderField('purchaseDate', 'Purchase Date', { required: true, type: 'date' })}
+                  {renderField('purchasePrice', 'Purchase Price (£)', { required: true, type: 'number', min: '0', step: '0.01', placeholder: '0.00' })}
+                  {renderField('sellingPrice', 'Selling Price (£)', { required: true, type: 'number', min: '0', step: '0.01', placeholder: '0.00' })}
+                  {renderField('quantity', 'Quantity', { required: true, type: 'number', min: '0', step: '1', placeholder: '0' })}
+                  {renderField('unitPackSize', 'Unit / Pack Size', { required: true, placeholder: 'e.g. strips, bottles, box of 20' })}
+                  {renderField('expiryDate', 'Expiry Date', { required: true, type: 'date', min: today() })}
+                  {renderField('reorderLevel', 'Reorder Level', { required: true, type: 'number', min: '0', step: '1', placeholder: '10' })}
+                  {renderField('storageLocation', 'Storage Location', { placeholder: 'e.g. Shelf A-3, fridge' })}
+                  {renderField('notes', 'Notes', { placeholder: 'Storage guidance, supplier notes, or handling instructions...', textarea: true })}
+                </div>
+                {Number(formData.sellingPrice) < Number(formData.purchasePrice) && formData.sellingPrice && formData.purchasePrice && (
+                  <div className="flex items-start gap-3 rounded-2xl border border-orange-100 bg-orange-50 p-4 text-sm font-medium text-orange-700">
+                    <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+                    Selling price is lower than purchase price. You can continue, but this item may be sold at a loss.
+                  </div>
+                )}
+                <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3">
+                  <button type="button" onClick={requestCloseModal} className="px-6 py-3 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-2xl transition-colors focus:outline-none focus:ring-4 focus:ring-blue-500/10">Cancel</button>
+                  <button type="submit" disabled={submitting} className="px-8 py-3 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] flex items-center justify-center gap-2">
+                    {submitting ? <><Loader2 className="animate-spin" size={20} /> Saving...</> : <>{editingMed ? 'Update Inventory' : 'Add to Inventory'}<ArrowUpRight size={18} /></>}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {isScannerOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">

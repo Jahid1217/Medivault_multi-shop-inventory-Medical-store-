@@ -30,13 +30,22 @@ CREATE TABLE IF NOT EXISTS medicines (
   shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
   name VARCHAR(255) NOT NULL,
   generic_name VARCHAR(255),
+  brand_manufacturer VARCHAR(255),
   category VARCHAR(100),
+  strength VARCHAR(100),
+  dosage_form VARCHAR(100),
+  batch_lot_number VARCHAR(100),
   quantity INTEGER NOT NULL DEFAULT 0,
+  purchase_date DATE,
   purchase_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
   selling_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
   expiry_date DATE NOT NULL,
   supplier VARCHAR(255),
   barcode VARCHAR(255),
+  unit_pack_size VARCHAR(100),
+  reorder_level INTEGER NOT NULL DEFAULT 0,
+  storage_location VARCHAR(255),
+  notes TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

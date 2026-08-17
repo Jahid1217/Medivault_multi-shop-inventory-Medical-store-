@@ -12,13 +12,17 @@ import html2canvas from 'html2canvas';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { isBefore } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
+import { useToast } from '../components/ToastContext';
+import LoadingScreen from '../components/LoadingScreen';
 
 const POS: React.FC = () => {
   const { shop, user } = useAuth();
+  const { showToast } = useToast();
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
   const [success, setSuccess] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -43,12 +47,16 @@ const POS: React.FC = () => {
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
       pdf.save(`receipt-${new Date().getTime()}.pdf`);
       element.classList.add('hidden');
-    } catch (error) { console.error("PDF Generation error:", error); alert("Failed to generate PDF."); }
+    } catch (error) { console.error("PDF Generation error:", error); showToast({ type: 'error', title: 'Receipt could not be generated', message: 'Please try printing the receipt again.' }); }
   };
 
   useEffect(() => {
-    api.get<Medicine[]>('/medicines').then(setMedicines).catch(console.error);
-    api.get<Customer[]>('/customers').then(setCustomers).catch(console.error);
+    Promise.all([
+      api.get<Medicine[]>('/medicines').then(setMedicines),
+      api.get<Customer[]>('/customers').then(setCustomers),
+    ])
+      .catch(() => showToast({ type: 'error', title: 'POS data could not load', message: 'Please refresh the page before starting checkout.' }))
+      .finally(() => setDataLoading(false));
   }, []);
 
   const handlePhoneChange = (phone: string) => {
@@ -116,7 +124,7 @@ const POS: React.FC = () => {
       const updated = await api.get<Medicine[]>('/medicines');
       setMedicines(updated);
     } catch (error: any) {
-      alert(error.message || 'Checkout failed');
+      showToast({ type: 'error', title: 'Checkout failed', message: error.message || 'Please review the cart and try again.' });
     } finally {
       setLoading(false);
     }
@@ -129,6 +137,10 @@ const POS: React.FC = () => {
     if (isExpired) return false;
     return (m.name.toLowerCase().includes(searchTerm.toLowerCase()) || m.barcode?.includes(searchTerm)) && m.quantity > 0;
   });
+
+  if (dataLoading) {
+    return <LoadingScreen compact title="Loading checkout" message="Preparing inventory and customer records..." />;
+  }
 
   return (
     <div className="h-[calc(100vh-10rem)] md:h-[calc(100vh-8rem)] flex flex-col lg:flex-row gap-6 relative">

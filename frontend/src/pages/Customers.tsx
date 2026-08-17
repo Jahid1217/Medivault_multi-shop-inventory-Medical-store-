@@ -10,14 +10,18 @@ import {
 import { cn, formatCurrency } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { format } from 'date-fns';
+import { useToast } from '../components/ToastContext';
+import LoadingScreen from '../components/LoadingScreen';
 
 const Customers: React.FC = () => {
   const { shop } = useAuth();
+  const { showToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
   const [customerSales, setCustomerSales] = useState<Sale[]>([]);
   const [medicines, setMedicines] = useState<Medicine[]>([]);
@@ -28,13 +32,19 @@ const Customers: React.FC = () => {
   });
 
   useEffect(() => {
-    api.get<Customer[]>('/customers').then(setCustomers).catch(console.error);
-    api.get<Medicine[]>('/medicines').then(setMedicines).catch(console.error);
+    Promise.all([
+      api.get<Customer[]>('/customers').then(setCustomers),
+      api.get<Medicine[]>('/medicines').then(setMedicines),
+    ])
+      .catch(() => showToast({ type: 'error', title: 'Customer data could not load', message: 'Please refresh the page or try again shortly.' }))
+      .finally(() => setPageLoading(false));
   }, []);
 
   useEffect(() => {
     if (!historyCustomer) { setCustomerSales([]); return; }
-    api.get<Sale[]>(`/customers/${historyCustomer.id}/sales`).then(setCustomerSales).catch(console.error);
+    api.get<Sale[]>(`/customers/${historyCustomer.id}/sales`)
+      .then(setCustomerSales)
+      .catch(() => showToast({ type: 'error', title: 'Purchase history could not load', message: 'Please try opening the history again.' }));
   }, [historyCustomer]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,8 +61,9 @@ const Customers: React.FC = () => {
       setIsModalOpen(false);
       setEditingCustomer(null);
       setFormData({ name: '', phone: '', address: '', recurringMedicines: [] });
+      showToast({ type: 'success', title: editingCustomer ? 'Customer updated' : 'Customer added', message: `${formData.name} was saved successfully.` });
     } catch (error: any) {
-      alert(error.message || 'Error saving customer');
+      showToast({ type: 'error', title: 'Could not save customer', message: error.message || 'Please check the customer details and try again.' });
     } finally {
       setLoading(false);
     }
@@ -63,8 +74,9 @@ const Customers: React.FC = () => {
       try {
         await api.del(`/customers/${id}`);
         setCustomers(prev => prev.filter(c => c.id !== id));
+        showToast({ type: 'success', title: 'Customer deleted', message: 'The customer record was removed.' });
       } catch (error: any) {
-        alert(error.message || 'Error deleting customer');
+        showToast({ type: 'error', title: 'Could not delete customer', message: error.message || 'Please try again.' });
       }
     }
   };
@@ -72,6 +84,10 @@ const Customers: React.FC = () => {
   const filteredCustomers = customers.filter(c =>
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) || c.phone.includes(searchTerm)
   );
+
+  if (pageLoading) {
+    return <LoadingScreen compact title="Loading customers" message="Fetching customer profiles and medicine options..." />;
+  }
 
   return (
     <div className="space-y-8 font-sans selection:bg-blue-100 selection:text-blue-900">

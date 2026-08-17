@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../components/AuthContext';
-import { Package, Mail, Lock, Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Package, Mail, Lock, Loader2, ArrowRight, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useToast } from '../components/ToastContext';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -18,9 +21,12 @@ const Login: React.FC = () => {
     setError('');
     try {
       await login(email, password);
+      showToast({ type: 'success', title: 'Signed in successfully', message: 'Welcome back to MediVault.' });
       navigate('/');
     } catch (err: any) {
-      setError(err.message || 'Invalid email or password');
+      const message = err.message || 'Please check your email and password, then try again.';
+      setError(message);
+      showToast({ type: 'error', title: 'Sign in failed', message });
     } finally {
       setLoading(false);
     }
@@ -98,13 +104,21 @@ const Login: React.FC = () => {
                 </div>
                 <input
                   id="login-password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-14 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-[1.25rem] focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-slate-900 font-semibold placeholder:text-slate-300"
+                  className="block w-full pl-14 pr-14 py-4 bg-slate-50 border-2 border-transparent rounded-[1.25rem] focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-slate-900 font-semibold placeholder:text-slate-300"
                   placeholder="••••••••"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="absolute inset-y-0 right-0 pr-5 flex items-center text-slate-400 hover:text-blue-600 focus:outline-none focus:text-blue-600"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={20} strokeWidth={1.8} /> : <Eye size={20} strokeWidth={1.8} />}
+                </button>
               </div>
             </div>
 

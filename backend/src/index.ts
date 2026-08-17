@@ -6,6 +6,7 @@ import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { ensureDatabaseSchema } from './db/index.js';
 
 dotenv.config();
 
@@ -70,6 +71,8 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   console.error('Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error' });
 });
+
+await ensureDatabaseSchema();
 
 app.listen(PORT, () => {
   console.log(`MediVault API server running on http://localhost:${PORT}`);

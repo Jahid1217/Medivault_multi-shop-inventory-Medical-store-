@@ -15,10 +15,14 @@ import {
 import { formatCurrency, cn } from '../lib/utils';
 import { format, startOfDay, endOfDay, isWithinInterval, startOfWeek, startOfMonth } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
+import LoadingScreen from '../components/LoadingScreen';
+import { useToast } from '../components/ToastContext';
 
 const Sales: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [sales, setSales] = useState<Sale[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
@@ -26,7 +30,10 @@ const Sales: React.FC = () => {
   const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
-    api.get<Sale[]>('/sales').then(setSales).catch(console.error);
+    api.get<Sale[]>('/sales')
+      .then(setSales)
+      .catch(() => showToast({ type: 'error', title: 'Sales could not load', message: 'Please refresh the page or try again shortly.' }))
+      .finally(() => setLoading(false));
   }, []);
 
   const filteredSales = sales.filter(sale => {
@@ -58,6 +65,10 @@ const Sales: React.FC = () => {
   const employees = Array.from(new Set(sales.map(s => JSON.stringify({ id: s.employeeId, name: s.employeeName }))))
     .map((s: string) => JSON.parse(s) as { id: string, name: string })
     .filter(e => e.id && e.name);
+
+  if (loading) {
+    return <LoadingScreen compact title="Loading sales" message="Fetching transactions and revenue totals..." />;
+  }
 
   return (
     <div className="space-y-8 pb-8">
