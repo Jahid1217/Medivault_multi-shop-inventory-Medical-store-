@@ -1,11 +1,33 @@
+# Dependencies
 node_modules/
-build/
+backend/node_modules/
+frontend/node_modules/
+
+# Build output
 dist/
-coverage/
-.DS_Store
-*.log
-.env*
+build/
+backend/dist/
+frontend/dist/
+
+# Environment
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
 !.env.example
-frontend/node_modules
-backend/node_modules
-.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Logs and coverage
+*.log
+coverage/
+
+# Local database runtime files
+*.db-shm
+*.db-wal
+
+# OS/editor files
+.DS_Store
+Thumbs.db

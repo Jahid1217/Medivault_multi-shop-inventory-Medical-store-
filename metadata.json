@@ -1,7 +1,0 @@
-{
-  "name": "Remix: Medivault - Multi-Shop Inventory",
-  "description": "A comprehensive multi-tenant medicine inventory management system with real-time tracking, POS, and analytics.",
-  "requestFramePermissions": [
-    "camera"
-  ]
-}
