@@ -112,6 +112,39 @@ const customerDeliveriesSql = {
   )`,
 };
 
+const notificationsSql = {
+  pg: `CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    category VARCHAR(50),
+    related_entity_type VARCHAR(50),
+    related_entity_id TEXT,
+    link_path VARCHAR(255),
+    dedup_key VARCHAR(255) NOT NULL,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  )`,
+  sqlite: `CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    category VARCHAR(50),
+    related_entity_type VARCHAR(50),
+    related_entity_id TEXT,
+    link_path VARCHAR(255),
+    dedup_key VARCHAR(255) NOT NULL,
+    read_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+};
+
 export async function ensureDatabaseSchema() {
   if (USE_SQLITE) {
     const medicineInfo = await sqlite.query('PRAGMA table_info(medicines)');
@@ -131,9 +164,12 @@ export async function ensureDatabaseSchema() {
       }
     }
     await sqlite.query(customerDeliveriesSql.sqlite);
+    await sqlite.query(notificationsSql.sqlite);
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
+    await sqlite.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at)');
     return;
   }
 
@@ -145,7 +181,10 @@ export async function ensureDatabaseSchema() {
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
   await query(customerDeliveriesSql.pg);
+  await query(notificationsSql.pg);
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
+  await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
+  await query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)');
 }

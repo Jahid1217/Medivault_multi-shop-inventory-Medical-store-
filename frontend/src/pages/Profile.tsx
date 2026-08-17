@@ -1,20 +1,71 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
-import { api } from '../lib/apiClient';
+import { API_BASE, api, getToken } from '../lib/apiClient';
 import { User, Mail, Shield, Store, Save, Loader2, Key, Camera, CheckCircle2, AlertCircle, Calendar, Hash, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { useToast } from '../components/ToastContext';
 
 const Profile: React.FC = () => {
-  const { user, shop } = useAuth();
+  const { user, shop, refreshProfile } = useAuth();
   const { showToast } = useToast();
   const [name, setName] = useState(user?.name || '');
   const [loading, setLoading] = useState(false);
+  const [pictureLoading, setPictureLoading] = useState(false);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [message, setMessage] = useState({ type: '', text: '' });
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setName(user?.name || '');
+  }, [user?.name]);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    const loadProfileImage = async () => {
+      if (!user?.profilePictureKey) {
+        setProfileImageUrl(null);
+        return;
+      }
+      try {
+        const token = getToken();
+        const version = encodeURIComponent(user.profilePictureKey);
+        const response = await fetch(`${API_BASE}/auth/profile-picture?v=${version}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Profile image failed to load.');
+        objectUrl = URL.createObjectURL(await response.blob());
+        setProfileImageUrl(objectUrl);
+      } catch {
+        setProfileImageUrl(null);
+      }
+    };
+    loadProfileImage();
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user?.profilePictureKey]);
+
+  const fileToPayload = (file: File) => new Promise<{ name: string; dataUrl: string }>((resolve, reject) => {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      reject(new Error('Use a JPG or PNG image.'));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('Profile picture must be 2 MB or smaller.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve({ name: file.name, dataUrl: String(reader.result) });
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
+
+  const initials = (user?.name || user?.email || 'User').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,6 +74,7 @@ const Profile: React.FC = () => {
     setMessage({ type: '', text: '' });
     try {
       await api.put('/auth/profile', { name });
+      await refreshProfile();
       setMessage({ type: 'success', text: 'Profile updated successfully!' });
       showToast({ type: 'success', title: 'Profile updated', message: 'Your account information was saved.' });
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
@@ -31,6 +83,22 @@ const Profile: React.FC = () => {
       setMessage({ type: 'error', text: message });
       showToast({ type: 'error', title: 'Could not update profile', message });
     } finally { setLoading(false); }
+  };
+
+  const handleProfilePicture = async (file?: File) => {
+    if (!file) return;
+    setPictureLoading(true);
+    try {
+      const payload = await fileToPayload(file);
+      await api.put('/auth/profile-picture', { profilePicture: payload });
+      await refreshProfile();
+      showToast({ type: 'success', title: 'Profile picture updated', message: 'Your new image is now active.' });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Upload failed', message: error.message || 'Could not upload the profile picture.' });
+    } finally {
+      setPictureLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -77,8 +145,11 @@ const Profile: React.FC = () => {
           <div className="relative -mt-16 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex flex-col md:flex-row md:items-end gap-6">
               <div className="relative group">
-                <div className="w-32 h-32 bg-white rounded-3xl shadow-2xl flex items-center justify-center text-blue-600 text-4xl font-black border-4 border-white overflow-hidden">{user?.name?.charAt(0).toUpperCase()}</div>
-                <button className="absolute bottom-2 right-2 w-10 h-10 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg hover:bg-blue-700 transition-all active:scale-90 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0"><Camera size={18} /></button>
+                <div className="w-32 h-32 bg-white rounded-3xl shadow-2xl flex items-center justify-center text-blue-600 text-4xl font-black border-4 border-white overflow-hidden">
+                  {profileImageUrl ? <img src={profileImageUrl} alt={user?.name || 'User'} className="w-full h-full object-cover" /> : initials}
+                </div>
+                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={(e) => handleProfilePicture(e.target.files?.[0])} />
+                <button type="button" disabled={pictureLoading} onClick={() => fileInputRef.current?.click()} className="absolute bottom-2 right-2 w-10 h-10 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg hover:bg-blue-700 transition-all active:scale-90 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 disabled:opacity-60">{pictureLoading ? <Loader2 className="animate-spin" size={18} /> : <Camera size={18} />}</button>
               </div>
               <div className="pb-2">
                 <h2 className="text-3xl font-black text-slate-900 tracking-tight">{user?.name}</h2>

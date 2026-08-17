@@ -9,6 +9,7 @@ interface AuthContextType {
   isAuthReady: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -18,6 +19,7 @@ const AuthContext = createContext<AuthContextType>({
   isAuthReady: false,
   login: async () => {},
   logout: () => {},
+  refreshProfile: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -74,7 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, shop, loading, isAuthReady, login, logout }}>
+    <AuthContext.Provider value={{ user, shop, loading, isAuthReady, login, logout, refreshProfile: fetchProfile }}>
       {children}
     </AuthContext.Provider>
   );

@@ -122,6 +122,23 @@ CREATE TABLE IF NOT EXISTS customer_deliveries (
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Notifications table
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  type VARCHAR(50) NOT NULL,
+  category VARCHAR(50),
+  related_entity_type VARCHAR(50),
+  related_entity_id TEXT,
+  link_path VARCHAR(255),
+  dedup_key VARCHAR(255) NOT NULL,
+  read_at DATETIME,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Audit logs table
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,
@@ -132,3 +149,6 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   details TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at);

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
-import { api } from '../lib/apiClient';
+import { API_BASE, api, getToken } from '../lib/apiClient';
 import { Employee } from '../types';
 import {
   Search, Plus, Mail, Shield, Edit2, Trash2, Briefcase, X, Loader2,
@@ -57,6 +57,23 @@ const fileToPayload = (file: File, maxSize: number, allowed: string[]) => new Pr
 
 const initialsFor = (name: string) => name.split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
+const withQuery = (path: string, params: Record<string, string | undefined>) => {
+  const entries = Object.entries(params).filter(([, value]) => value);
+  if (entries.length === 0) return path;
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}${entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value || '')}`).join('&')}`;
+};
+
+const fetchSecureBlobUrl = async (path: string) => {
+  const token = getToken();
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Document failed to load.');
+  return URL.createObjectURL(await response.blob());
+};
+
 const Employees: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -67,8 +84,11 @@ const Employees: React.FC = () => {
   const [viewEmployee, setViewEmployee] = useState<Employee | null>(null);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [formData, setFormData] = useState<EmployeeFormData>(emptyForm);
+  const [viewProfileUrl, setViewProfileUrl] = useState<string | null>(null);
+  const [viewDocumentUrl, setViewDocumentUrl] = useState<string | null>(null);
   const isAdminUser = user?.role === 'admin';
 
   const fetchEmployees = async () => {
@@ -83,6 +103,11 @@ const Employees: React.FC = () => {
   };
 
   useEffect(() => { if (isAdminUser) fetchEmployees(); }, [isAdminUser]);
+
+  useEffect(() => () => {
+    if (viewProfileUrl) URL.revokeObjectURL(viewProfileUrl);
+    if (viewDocumentUrl) URL.revokeObjectURL(viewDocumentUrl);
+  }, [viewProfileUrl, viewDocumentUrl]);
 
   const filteredEmployees = useMemo(() => employees.filter((employee) => {
     const term = searchTerm.toLowerCase();
@@ -103,19 +128,63 @@ const Employees: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const openEdit = (employee: Employee) => {
-    setEditingEmp(employee);
-    setFormData({
-      name: employee.name,
-      email: employee.email,
-      password: '',
-      phone: employee.phone || '',
-      address: employee.address || '',
-      status: employee.status || 'active',
-      salary: employee.salary || 0,
-      nidNumber: employee.nidNumber || '',
-    });
-    setIsModalOpen(true);
+  const openEdit = async (employee: Employee) => {
+    setDetailLoading(true);
+    try {
+      const detail = await api.get<Employee>(`/employees/${employee.uid}`);
+      setEditingEmp(detail);
+      setFormData({
+        name: detail.name,
+        email: detail.email,
+        password: '',
+        phone: detail.phone || '',
+        address: detail.address || '',
+        status: detail.status || 'active',
+        salary: detail.salary || 0,
+        nidNumber: detail.nidNumber || '',
+      });
+      setIsModalOpen(true);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Employee details unavailable', message: error.message || 'Could not load employee details.' });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const openView = async (employee: Employee) => {
+    setDetailLoading(true);
+    setViewProfileUrl(null);
+    setViewDocumentUrl(null);
+    try {
+      const detail = await api.get<Employee>(`/employees/${employee.uid}`);
+      setViewEmployee(detail);
+      if (detail.profilePicture) {
+        try {
+          setViewProfileUrl(await fetchSecureBlobUrl(withQuery(`/employees/${detail.uid}/profile-picture`, { v: detail.profilePicture.key })));
+        } catch {
+          showToast({ type: 'error', title: 'Profile image failed to load', message: 'The employee profile picture is unavailable.' });
+        }
+      }
+      if (detail.nidDocument?.contentType?.startsWith('image/')) {
+        try {
+          setViewDocumentUrl(await fetchSecureBlobUrl(withQuery(`/employees/${detail.uid}/nid-document`, { v: detail.nidDocument.key })));
+        } catch {
+          showToast({ type: 'error', title: 'Document preview failed', message: 'Use View Document or Download to try again.' });
+        }
+      }
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Employee details unavailable', message: error.message || 'Could not load employee details.' });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const closeView = () => {
+    if (viewProfileUrl) URL.revokeObjectURL(viewProfileUrl);
+    if (viewDocumentUrl) URL.revokeObjectURL(viewDocumentUrl);
+    setViewProfileUrl(null);
+    setViewDocumentUrl(null);
+    setViewEmployee(null);
   };
 
   const handleProfilePicture = async (file?: File) => {
@@ -190,8 +259,17 @@ const Employees: React.FC = () => {
     }
   };
 
-  const openDocument = (employee: Employee) => {
-    window.open(`/api/employees/${employee.uid}/nid-document`, '_blank', 'noopener,noreferrer');
+  const openDocument = async (employee: Employee, download = false) => {
+    try {
+      const url = await fetchSecureBlobUrl(withQuery(`/employees/${employee.uid}/nid-document`, {
+        download: download ? '1' : undefined,
+        v: employee.nidDocument?.key,
+      }));
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Document failed to load', message: error.message || 'Please try again.' });
+    }
   };
 
   if (!isAdminUser) {
@@ -239,8 +317,8 @@ const Employees: React.FC = () => {
                   <div className="flex items-center gap-3 text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100/50"><Briefcase size={16} className="text-blue-500" /><span className="text-sm font-bold">Salary: {formatCurrency(emp.salary || 0)}</span></div>
                 </div>
                 <div className="flex items-center gap-3 pt-6 border-t border-gray-100">
-                  <button onClick={() => setViewEmployee(emp)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-gray-50 hover:bg-slate-100 text-gray-600 rounded-xl text-xs font-bold transition-all border border-gray-100"><Eye size={14} /> View</button>
-                  <button onClick={() => openEdit(emp)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-gray-50 hover:bg-blue-50 text-gray-600 hover:text-blue-600 rounded-xl text-xs font-bold transition-all border border-gray-100 hover:border-blue-100"><Edit2 size={14} /> Edit</button>
+                  <button disabled={detailLoading} onClick={() => openView(emp)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-gray-50 hover:bg-slate-100 text-gray-600 rounded-xl text-xs font-bold transition-all border border-gray-100 disabled:opacity-50"><Eye size={14} /> View</button>
+                  <button disabled={detailLoading} onClick={() => openEdit(emp)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-gray-50 hover:bg-blue-50 text-gray-600 hover:text-blue-600 rounded-xl text-xs font-bold transition-all border border-gray-100 hover:border-blue-100 disabled:opacity-50"><Edit2 size={14} /> Edit</button>
                   <button onClick={() => handleDelete(emp.uid)} className="flex items-center justify-center w-11 h-11 bg-gray-50 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-xl transition-all border border-gray-100 hover:border-rose-100"><Trash2 size={16} /></button>
                 </div>
               </div>
@@ -288,11 +366,11 @@ const Employees: React.FC = () => {
       <AnimatePresence>
         {viewEmployee && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setViewEmployee(null)} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeView} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
             <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl overflow-hidden relative z-10 border border-white">
               <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                <div className="flex items-center gap-4 min-w-0"><div className="w-14 h-14 bg-blue-600 text-white rounded-2xl flex items-center justify-center font-black">{initialsFor(viewEmployee.name)}</div><div className="min-w-0"><h3 className="text-2xl font-black text-gray-900 tracking-tight truncate">{viewEmployee.name}</h3><p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1 truncate">Employee ID: {viewEmployee.uid}</p></div></div>
-                <button onClick={() => setViewEmployee(null)} className="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-900 hover:bg-white rounded-xl transition-all shadow-sm"><X size={20} /></button>
+                <div className="flex items-center gap-4 min-w-0"><div className="w-14 h-14 bg-blue-600 text-white rounded-2xl flex items-center justify-center font-black overflow-hidden">{viewProfileUrl ? <img src={viewProfileUrl} alt={viewEmployee.name} className="w-full h-full object-cover" /> : initialsFor(viewEmployee.name)}</div><div className="min-w-0"><h3 className="text-2xl font-black text-gray-900 tracking-tight truncate">{viewEmployee.name}</h3><p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1 truncate">Employee ID: {viewEmployee.uid}</p></div></div>
+                <button onClick={closeView} className="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-900 hover:bg-white rounded-xl transition-all shadow-sm"><X size={20} /></button>
               </div>
               <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Detail icon={Mail} label="Email" value={viewEmployee.email} />
@@ -305,7 +383,13 @@ const Employees: React.FC = () => {
                 <div className="rounded-2xl bg-gray-50 p-4 border border-gray-100">
                   <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">NID Document</p>
                   {viewEmployee.nidDocument ? (
-                    <button onClick={() => openDocument(viewEmployee)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-black hover:bg-blue-700 transition-all"><Download size={14} /> View Document</button>
+                    <div className="space-y-3">
+                      {viewDocumentUrl && <img src={viewDocumentUrl} alt="NID document preview" className="w-full max-h-40 rounded-xl object-contain bg-white border border-gray-100" />}
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => openDocument(viewEmployee)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-black hover:bg-blue-700 transition-all"><Eye size={14} /> View</button>
+                        <button onClick={() => openDocument(viewEmployee, true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-black hover:bg-gray-800 transition-all"><Download size={14} /> Download</button>
+                      </div>
+                    </div>
                   ) : (
                     <p className="text-sm font-bold text-gray-700">Not uploaded</p>
                   )}

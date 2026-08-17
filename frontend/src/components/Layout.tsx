@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -14,18 +14,28 @@ import {
   ClipboardList,
   ChevronRight,
   Bell,
-  Truck
+  Truck,
+  CheckCheck
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { API_BASE, api, getToken } from '../lib/apiClient';
+import { AppNotification } from '../types';
+import { useToast } from './ToastContext';
 
 const Layout: React.FC = () => {
   const { user, shop, loading, logout } = useAuth();
+  const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const handleLogout = () => {
@@ -54,6 +64,98 @@ const Layout: React.FC = () => {
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'U';
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    const loadProfileImage = async () => {
+      if (!user?.profilePictureKey) {
+        setProfileImageUrl(null);
+        return;
+      }
+      try {
+        const token = getToken();
+        const version = encodeURIComponent(user.profilePictureKey);
+        const response = await fetch(`${API_BASE}/auth/profile-picture?v=${version}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Profile image failed to load.');
+        objectUrl = URL.createObjectURL(await response.blob());
+        setProfileImageUrl(objectUrl);
+      } catch {
+        setProfileImageUrl(null);
+      }
+    };
+    loadProfileImage();
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user?.profilePictureKey]);
+
+  const fetchNotifications = async (quiet = false) => {
+    if (!user?.id) return;
+    if (!quiet) setNotificationsLoading(true);
+    try {
+      const data = await api.get<{ notifications: AppNotification[]; unreadCount: number }>('/notifications');
+      setNotifications(data.notifications);
+      setUnreadCount(data.unreadCount);
+    } catch (error: any) {
+      if (!quiet) {
+        showToast({ type: 'error', title: 'Notifications unavailable', message: error.message || 'Could not load notifications.' });
+      }
+    } finally {
+      if (!quiet) setNotificationsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications(true);
+    const timer = window.setInterval(() => fetchNotifications(true), 60000);
+    return () => window.clearInterval(timer);
+  }, [user?.id]);
+
+  const markRead = async (notification: AppNotification) => {
+    try {
+      await api.put(`/notifications/${notification.id}/read`);
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, readAt: item.readAt || new Date().toISOString() } : item));
+      setUnreadCount((count) => Math.max(0, count - (notification.readAt ? 0 : 1)));
+      if (notification.linkPath) {
+        setNotificationsOpen(false);
+        navigate(notification.linkPath);
+      }
+    } catch {
+      showToast({ type: 'error', title: 'Notification not updated', message: 'Please try again.' });
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      await api.put('/notifications/read-all');
+      setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
+      setUnreadCount(0);
+    } catch {
+      showToast({ type: 'error', title: 'Notifications not updated', message: 'Please try again.' });
+    }
+  };
+
+  const relativeTime = (value: string) => {
+    const diff = Date.now() - new Date(value).getTime();
+    const minutes = Math.max(0, Math.round(diff / 60000));
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} hr ago`;
+    return `${Math.round(hours / 24)} day ago`;
+  };
+
+  const Avatar = ({ size = 'md' }: { size?: 'sm' | 'md' }) => (
+    <div className={cn(
+      'shrink-0 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center text-white font-black shadow-inner overflow-hidden',
+      size === 'sm' ? 'w-9 h-9 text-xs' : 'w-10 h-10 text-sm'
+    )}>
+      {profileImageUrl ? <img src={profileImageUrl} alt={displayName} className="w-full h-full object-cover" /> : initials}
+    </div>
+  );
 
   const filteredNavItems = navItems.filter(item => !item.adminOnly || user?.role === 'admin');
   const activeItem = navItems.find(item => item.path === location.pathname) || navItems[0];
@@ -149,9 +251,7 @@ const Layout: React.FC = () => {
               </div>
             ) : (
               <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 mb-4 overflow-hidden">
-                <div className="w-10 h-10 shrink-0 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-inner">
-                  {initials}
-                </div>
+                <Avatar />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
                   <p className="text-[11px] font-bold text-slate-500 truncate">{displayRole || user?.email || 'Pharmacist'}</p>
@@ -197,10 +297,40 @@ const Layout: React.FC = () => {
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <button className="p-2.5 text-slate-500 hover:bg-slate-100 rounded-xl transition-colors relative">
+              <button onClick={() => { setNotificationsOpen((open) => !open); fetchNotifications(); }} className="p-2.5 text-slate-500 hover:bg-slate-100 rounded-xl transition-colors relative focus:outline-none focus:ring-4 focus:ring-blue-500/10">
                 <Bell size={20} />
-                <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 border-2 border-white rounded-full" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-rose-500 border-2 border-white rounded-full text-[10px] leading-4 text-white font-black text-center">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                )}
               </button>
+              <AnimatePresence>
+                {notificationsOpen && (
+                  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="absolute right-4 md:right-10 top-16 w-[min(24rem,calc(100vw-2rem))] bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-slate-200/70 overflow-hidden z-50">
+                    <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                      <div><p className="text-sm font-black text-slate-900">Notifications</p><p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{unreadCount} unread</p></div>
+                      <button onClick={markAllRead} disabled={unreadCount === 0} className="flex items-center gap-1.5 text-[11px] font-black text-blue-600 disabled:text-slate-300 hover:text-blue-700"><CheckCheck size={14} /> Mark all</button>
+                    </div>
+                    <div className="max-h-96 overflow-y-auto">
+                      {notificationsLoading ? (
+                        <div className="p-5 space-y-3">{[1, 2, 3].map((item) => <div key={item} className="h-16 rounded-2xl bg-slate-100 animate-pulse" />)}</div>
+                      ) : notifications.length === 0 ? (
+                        <div className="p-8 text-center text-sm font-bold text-slate-400">No new notifications</div>
+                      ) : notifications.map((notification) => (
+                        <button key={notification.id} onClick={() => markRead(notification)} className={cn('w-full text-left px-5 py-4 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors', !notification.readAt && 'bg-blue-50/60')}>
+                          <div className="flex items-start gap-3">
+                            <span className={cn('mt-1 w-2.5 h-2.5 rounded-full shrink-0', notification.readAt ? 'bg-slate-200' : 'bg-blue-600')} />
+                            <div className="min-w-0">
+                              <p className="text-sm font-black text-slate-900 truncate">{notification.title}</p>
+                              <p className="text-xs font-semibold text-slate-500 line-clamp-2 mt-0.5">{notification.message}</p>
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2">{relativeTime(notification.createdAt)}</p>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <div className="h-8 w-[1px] bg-slate-200 mx-1 hidden sm:block" />
               <div className="hidden sm:flex items-center gap-3 pl-2">
                 <div className="text-right">
@@ -211,6 +341,7 @@ const Layout: React.FC = () => {
                   </p>
                 </div>
               </div>
+              <Avatar size="sm" />
             </div>
           </div>
         </header>

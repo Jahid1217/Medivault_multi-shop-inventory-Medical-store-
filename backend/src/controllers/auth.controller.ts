@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query } from '../db/index.js';
 import { generateToken } from '../middleware/auth.js';
 import { AuthRequest } from '../types/index.js';
+import { deletePrivateFile, readPrivateFile, uploadPrivateFile } from '../lib/storage.js';
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
@@ -23,6 +24,14 @@ function userResponse(user: any) {
     createdAt: user.created_at,
     updatedAt: user.updated_at,
   };
+}
+
+async function deleteProfilePictureIfUnreferenced(key?: string | null) {
+  if (!key) return;
+  const references = await query('SELECT COUNT(*) as count FROM users WHERE profile_picture_key = $1', [key]);
+  if (Number(references.rows[0]?.count || 0) === 0) {
+    await deletePrivateFile(key);
+  }
 }
 
 export async function register(req: AuthRequest, res: Response) {
@@ -212,6 +221,71 @@ export async function updateProfile(req: AuthRequest, res: Response) {
   } catch (error: any) {
     console.error('UpdateProfile error:', error);
     return res.status(500).json({ error: 'Failed to update profile.' });
+  }
+}
+
+export async function updateProfilePicture(req: AuthRequest, res: Response) {
+  let uploadedKey: string | null = null;
+  try {
+    const userId = req.user!.id;
+    const existing = await query(
+      'SELECT profile_picture_key FROM users WHERE id = $1 AND shop_id = $2',
+      [userId, req.user!.shop_id]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+    if (!req.body?.profilePicture?.dataUrl) {
+      return res.status(400).json({ error: 'Choose a JPG or PNG profile picture to upload.' });
+    }
+
+    const uploaded = await uploadPrivateFile({
+      dataUrl: req.body.profilePicture.dataUrl,
+      originalName: req.body.profilePicture.name || 'profile-picture',
+      purpose: 'profile-picture',
+      keyPrefix: `users/${userId}/profile`,
+    });
+    uploadedKey = uploaded.key;
+
+    await query(
+      `UPDATE users
+       SET profile_picture_key = $1, profile_picture_name = $2, profile_picture_type = $3,
+           profile_picture_size = $4, updated_at = NOW()
+       WHERE id = $5 AND shop_id = $6`,
+      [uploaded.key, uploaded.originalName, uploaded.contentType, uploaded.size, userId, req.user!.shop_id]
+    );
+
+    await deleteProfilePictureIfUnreferenced(existing.rows[0].profile_picture_key);
+
+    return res.json({ message: 'Profile picture updated successfully.', profilePictureKey: uploaded.key });
+  } catch (error: any) {
+    if (uploadedKey) await deletePrivateFile(uploadedKey);
+    console.error('UpdateProfilePicture error:', error);
+    return res.status(400).json({ error: error.message || 'Failed to update profile picture.' });
+  }
+}
+
+export async function viewProfilePicture(req: AuthRequest, res: Response) {
+  try {
+    const result = await query(
+      'SELECT profile_picture_key, profile_picture_type FROM users WHERE id = $1 AND shop_id = $2',
+      [req.user!.id, req.user!.shop_id]
+    );
+    if (result.rows.length === 0 || !result.rows[0].profile_picture_key) {
+      return res.status(404).json({ error: 'Profile picture not found.' });
+    }
+
+    const file = await readPrivateFile(result.rows[0].profile_picture_key);
+    if (!file) {
+      return res.status(404).json({ error: 'Profile picture not found.' });
+    }
+
+    res.setHeader('Content-Type', result.rows[0].profile_picture_type || 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.send(file);
+  } catch (error: any) {
+    console.error('ViewProfilePicture error:', error);
+    return res.status(500).json({ error: 'Failed to load profile picture.' });
   }
 }
 

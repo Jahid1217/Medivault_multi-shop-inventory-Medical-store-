@@ -20,6 +20,7 @@ import auditRoutes from './routes/audit.routes.js';
 import purchaseRoutes from './routes/purchase.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import deliveryRoutes from './routes/delivery.routes.js';
+import notificationRoutes from './routes/notification.routes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -63,6 +64,7 @@ app.use('/api/audit-logs', auditRoutes);
 app.use('/api/purchase-records', purchaseRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/deliveries', deliveryRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // 404 handler
 app.use((_req, res) => {

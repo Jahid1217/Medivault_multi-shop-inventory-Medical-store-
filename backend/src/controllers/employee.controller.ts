@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { query } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
 import { deletePrivateFile, readPrivateFile, uploadPrivateFile } from '../lib/storage.js';
@@ -58,7 +59,23 @@ function validateNid(nidNumber?: string) {
   }
 }
 
-async function buildFileUpdates(body: any, existing?: any) {
+async function deleteProfilePictureIfUnreferenced(key?: string | null) {
+  if (!key) return;
+  const references = await query('SELECT COUNT(*) as count FROM users WHERE profile_picture_key = $1', [key]);
+  if (Number(references.rows[0]?.count || 0) === 0) {
+    await deletePrivateFile(key);
+  }
+}
+
+async function deleteNidDocumentIfUnreferenced(key?: string | null) {
+  if (!key) return;
+  const references = await query('SELECT COUNT(*) as count FROM users WHERE nid_document_key = $1', [key]);
+  if (Number(references.rows[0]?.count || 0) === 0) {
+    await deletePrivateFile(key);
+  }
+}
+
+async function buildFileUpdates(body: any, employeeId: string, existing?: any) {
   const updates: Record<string, any> = {};
   const oldKeys: string[] = [];
 
@@ -67,6 +84,7 @@ async function buildFileUpdates(body: any, existing?: any) {
       dataUrl: body.profilePicture.dataUrl,
       originalName: body.profilePicture.name || 'profile-picture',
       purpose: 'profile-picture',
+      keyPrefix: `employees/${employeeId}/profile`,
     });
     updates.profile_picture_key = uploaded.key;
     updates.profile_picture_name = uploaded.originalName;
@@ -80,6 +98,7 @@ async function buildFileUpdates(body: any, existing?: any) {
       dataUrl: body.nidDocument.dataUrl,
       originalName: body.nidDocument.name || 'nid-document',
       purpose: 'nid-document',
+      keyPrefix: `employees/${employeeId}/nid`,
     });
     updates.nid_document_key = uploaded.key;
     updates.nid_document_name = uploaded.originalName;
@@ -153,22 +172,23 @@ export async function addEmployee(req: AuthRequest, res: Response) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    const { updates } = await buildFileUpdates(req.body);
+    const employeeId = randomUUID();
+    const { updates } = await buildFileUpdates(req.body, employeeId);
     uploadedKeys = [updates.profile_picture_key, updates.nid_document_key].filter(Boolean);
     const passwordHash = await bcrypt.hash(password, await bcrypt.genSalt(10));
 
     const result = await query(
       `INSERT INTO users (
-        email, password_hash, name, role, shop_id, phone, address, status, nid_number, salary,
+        id, email, password_hash, name, role, shop_id, phone, address, status, nid_number, salary,
         profile_picture_key, profile_picture_name, profile_picture_type, profile_picture_size,
         nid_document_key, nid_document_name, nid_document_type, nid_document_size, updated_at
       )
-       VALUES ($1, $2, $3, 'employee', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())
+       VALUES ($1, $2, $3, $4, 'employee', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW())
        RETURNING id, email, name, role, shop_id, phone, address, status, salary,
                  profile_picture_key, profile_picture_name, profile_picture_type, profile_picture_size,
                  created_at, updated_at`,
       [
-        normalizedEmail, passwordHash, name, shopId, phone || null, address || null, status || 'active',
+        employeeId, normalizedEmail, passwordHash, name, shopId, phone || null, address || null, status || 'active',
         nidNumber || null, salary || 0, updates.profile_picture_key || null, updates.profile_picture_name || null,
         updates.profile_picture_type || null, updates.profile_picture_size || null, updates.nid_document_key || null,
         updates.nid_document_name || null, updates.nid_document_type || null, updates.nid_document_size || null,
@@ -215,7 +235,7 @@ export async function updateEmployee(req: AuthRequest, res: Response) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    const { updates, oldKeys } = await buildFileUpdates(req.body, existing.rows[0]);
+    const { updates, oldKeys } = await buildFileUpdates(req.body, id, existing.rows[0]);
     uploadedKeys = [updates.profile_picture_key, updates.nid_document_key].filter(Boolean);
 
     if (password) {
@@ -259,7 +279,13 @@ export async function updateEmployee(req: AuthRequest, res: Response) {
       );
     }
 
-    await Promise.all(oldKeys.map((key) => deletePrivateFile(key)));
+    await Promise.all(oldKeys.map(async (key) => {
+      if (key.includes('/nid/')) {
+        await deleteNidDocumentIfUnreferenced(key);
+      } else {
+        await deleteProfilePictureIfUnreferenced(key);
+      }
+    }));
     await query(
       `INSERT INTO audit_logs (shop_id, user_id, user_name, action, details)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -293,7 +319,10 @@ export async function deleteEmployee(req: AuthRequest, res: Response) {
 
     const empName = existing.rows[0].name;
     await query('DELETE FROM users WHERE id = $1 AND shop_id = $2 AND role = $3', [id, shopId, 'employee']);
-    await Promise.all([deletePrivateFile(existing.rows[0].profile_picture_key), deletePrivateFile(existing.rows[0].nid_document_key)]);
+    await Promise.all([
+      deleteProfilePictureIfUnreferenced(existing.rows[0].profile_picture_key),
+      deleteNidDocumentIfUnreferenced(existing.rows[0].nid_document_key),
+    ]);
 
     await query(
       `INSERT INTO audit_logs (shop_id, user_id, user_name, action, details)
@@ -327,10 +356,38 @@ export async function downloadEmployeeDocument(req: AuthRequest, res: Response) 
     }
 
     res.setHeader('Content-Type', result.rows[0].nid_document_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${result.rows[0].nid_document_name || 'nid-document'}"`);
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disposition}; filename="${result.rows[0].nid_document_name || 'nid-document'}"`);
     return res.send(file);
   } catch (error: any) {
     console.error('DownloadEmployeeDocument error:', error);
     return res.status(500).json({ error: 'Failed to download employee document.' });
+  }
+}
+
+export async function viewEmployeeProfilePicture(req: AuthRequest, res: Response) {
+  try {
+    const shopId = req.user!.shop_id;
+    const { id } = req.params;
+    const result = await query(
+      `SELECT profile_picture_key, profile_picture_type
+       FROM users WHERE id = $1 AND shop_id = $2 AND role = 'employee'`,
+      [id, shopId]
+    );
+    if (result.rows.length === 0 || !result.rows[0].profile_picture_key) {
+      return res.status(404).json({ error: 'Profile picture not found.' });
+    }
+
+    const file = await readPrivateFile(result.rows[0].profile_picture_key);
+    if (!file) {
+      return res.status(404).json({ error: 'Profile picture not found.' });
+    }
+
+    res.setHeader('Content-Type', result.rows[0].profile_picture_type || 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.send(file);
+  } catch (error: any) {
+    console.error('ViewEmployeeProfilePicture error:', error);
+    return res.status(500).json({ error: 'Failed to load profile picture.' });
   }
 }

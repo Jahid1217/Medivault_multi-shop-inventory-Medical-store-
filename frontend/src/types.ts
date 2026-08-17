@@ -190,3 +190,18 @@ export interface DashboardData {
   upcomingDeliveries: CustomerDelivery[];
   deliveryStockProblems: CustomerDelivery[];
 }
+
+export interface AppNotification {
+  id: string;
+  shopId: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: string;
+  category?: string;
+  relatedEntityType?: string;
+  relatedEntityId?: string;
+  linkPath?: string;
+  readAt?: string | null;
+  createdAt: string;
+}

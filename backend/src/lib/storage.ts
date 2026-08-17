@@ -4,6 +4,7 @@ export interface UploadFileInput {
   dataUrl: string;
   originalName: string;
   purpose: 'profile-picture' | 'nid-document';
+  keyPrefix?: string;
 }
 
 export interface StoredFile {
@@ -51,6 +52,18 @@ function extensionFor(contentType: string) {
   if (contentType === 'image/png') return 'png';
   if (contentType === 'application/pdf') return 'pdf';
   return 'bin';
+}
+
+function safeOriginalName(name: string) {
+  return name.replace(/[^\w.\- ]+/g, '').trim().slice(0, 180) || 'uploaded-file';
+}
+
+function safeKeyPrefix(prefix?: string) {
+  return (prefix || 'uploads')
+    .split('/')
+    .map((part) => part.replace(/[^\w\-]+/g, '').trim())
+    .filter(Boolean)
+    .join('/');
 }
 
 function objectUrl(key: string) {
@@ -113,8 +126,8 @@ export function validateUpload(input: UploadFileInput): StoredFile & { buffer: B
     throw new Error(input.purpose === 'profile-picture' ? 'Profile picture must be 2 MB or smaller.' : 'NID document must be 5 MB or smaller.');
   }
 
-  const key = `employees/${input.purpose}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extensionFor(contentType)}`;
-  return { key, originalName: input.originalName, contentType, size: buffer.length, buffer };
+  const key = `${safeKeyPrefix(input.keyPrefix)}/${randomUUID()}.${extensionFor(contentType)}`;
+  return { key, originalName: safeOriginalName(input.originalName), contentType, size: buffer.length, buffer };
 }
 
 export async function uploadPrivateFile(input: UploadFileInput): Promise<StoredFile> {

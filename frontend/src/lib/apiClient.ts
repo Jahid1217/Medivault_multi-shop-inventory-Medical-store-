@@ -1,6 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
-function getToken(): string | null {
+export function getToken(): string | null {
   return localStorage.getItem('medivault_token');
 }
 
