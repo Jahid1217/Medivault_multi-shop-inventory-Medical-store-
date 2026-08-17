@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
 dotenv.config();
 
@@ -20,6 +21,9 @@ import dashboardRoutes from './routes/dashboard.routes.js';
 const app = express();
 const PORT = process.env.PORT || 5000;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const openApiPath = path.resolve(__dirname, '../openapi.yaml');
 
 // Middleware
 app.use(helmet());
@@ -44,7 +48,7 @@ app.get('/api/system-info', (_req, res) => {
 });
 
 // API routes
-const swaggerDocument = YAML.load(path.resolve('openapi.yaml'));
+const swaggerDocument = YAML.load(openApiPath);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 app.use('/api/auth', authRoutes);
@@ -68,7 +72,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 app.listen(PORT, () => {
-  console.log(`🚀 MediVault API server running on http://localhost:${PORT}`);
-  console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
-  console.log(`🔗 Frontend URL: ${FRONTEND_URL}`);
+  console.log(`MediVault API server running on http://localhost:${PORT}`);
+  console.log(`Health check: http://localhost:${PORT}/api/health`);
+  console.log(`Frontend URL: ${FRONTEND_URL}`);
 });

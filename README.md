@@ -11,22 +11,22 @@ The repository root is kept for project-wide files only: Docker Compose, Git ign
 
 ```text
 medivault/
-├── backend/
-│   ├── src/
-│   ├── Dockerfile
-│   ├── openapi.yaml
-│   ├── package.json
-│   └── tsconfig.json
-├── frontend/
-│   ├── src/
-│   ├── Dockerfile
-│   ├── index.html
-│   ├── nginx.conf
-│   ├── package.json
-│   └── vite.config.ts
-├── .gitignore
-├── docker-compose.yml
-└── README.md
+|-- backend/
+|   |-- src/
+|   |-- Dockerfile
+|   |-- openapi.yaml
+|   |-- package.json
+|   `-- tsconfig.json
+|-- frontend/
+|   |-- src/
+|   |-- Dockerfile
+|   |-- index.html
+|   |-- nginx.conf
+|   |-- package.json
+|   `-- vite.config.ts
+|-- .gitignore
+|-- docker-compose.yml
+`-- README.md
 ```
 
 ## Local Development

@@ -6,7 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const dbPath = path.join(__dirname, '../../medivault.db');
 
-console.log('🔄 Initializing SQLite database...');
+console.log('Initializing SQLite database...');
 
 // Create or open database
 const db = new Database(dbPath);
@@ -145,11 +145,11 @@ try {
 
   // Verify tables were created
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
-  console.log(`✅ SQLite database initialized successfully!`);
-  console.log(`📁 Database file: ${dbPath}`);
-  console.log(`📊 Tables created: ${tables.map((t: any) => t.name).join(', ')}`);
+  console.log('SQLite database initialized successfully!');
+  console.log(`Database file: ${dbPath}`);
+  console.log(`Tables created: ${tables.map((t: any) => t.name).join(', ')}`);
 } catch (error) {
-  console.error('❌ Failed to initialize database:', error);
+  console.error('Failed to initialize database:', error);
   process.exit(1);
 } finally {
   db.close();
