@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/apiClient';
 import { DashboardData } from '../types';
 import { 
-  TrendingUp, AlertTriangle, Package, DollarSign,
-  ArrowUpRight, Clock, History, Activity, ChevronRight, Server, Truck, Users, UserCircle
+  TrendingUp, AlertTriangle, Package,
+  Clock, History, Activity, ChevronRight, Truck, Users, UserCircle
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -20,7 +20,6 @@ const Dashboard: React.FC = () => {
   const { shop } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
-  const [systemInfo, setSystemInfo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -29,11 +28,6 @@ const Dashboard: React.FC = () => {
       .then(setData)
       .catch(() => showToast({ type: 'error', title: 'Dashboard could not load', message: 'Please refresh the page or try again shortly.' }))
       .finally(() => setLoading(false));
-
-    fetch('/api/system-info')
-      .then(res => res.json())
-      .then(setSystemInfo)
-      .catch(err => console.error('System info error:', err));
   }, []);
 
   const stats = data?.stats || {
@@ -70,12 +64,12 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         <StatCard title="Inventory" value={stats.totalMedicines} icon={Package} color="blue" description="Total items in stock" delay={0} onClick={() => navigate('/inventory')} />
         <StatCard title="Low Stock" value={stats.lowStock} icon={AlertTriangle} color="orange" alert={stats.lowStock > 0} description="Items needing restock" delay={0.1} onClick={() => navigate('/inventory')} />
         <StatCard title="Out of Stock" value={stats.outOfStock} icon={AlertTriangle} color="red" alert={stats.outOfStock > 0} description="Unavailable items" delay={0.15} onClick={() => navigate('/inventory')} />
-        <StatCard title="Expiring" value={stats.expiringSoon} icon={Clock} color="orange" alert={stats.expiringSoon > 0} description={`Within ${stats.expiryWarningDays} days`} delay={0.2} />
-        <StatCard title="Expired" value={stats.expired} icon={AlertTriangle} color="red" alert={stats.expired > 0} description="Past expiry date" delay={0.3} />
+        <StatCard title="Expiring" value={stats.expiringSoon} icon={Clock} color="orange" alert={stats.expiringSoon > 0} description={`Within ${stats.expiryWarningDays} days`} delay={0.2} onClick={() => navigate('/inventory')} />
+        <StatCard title="Expired" value={stats.expired} icon={AlertTriangle} color="red" alert={stats.expired > 0} description="Past expiry date" delay={0.3} onClick={() => navigate('/inventory')} />
         <StatCard title="Today's Deliveries" value={stats.todayDeliveries} icon={Truck} color="blue" alert={stats.overdueDeliveries > 0} description="Due today" delay={0.35} onClick={() => navigate('/deliveries')} />
         <StatCard title="Upcoming Deliveries" value={stats.upcomingDeliveries} icon={Truck} color="blue" description="Scheduled soon" delay={0.4} onClick={() => navigate('/deliveries')} />
         <StatCard title="Delivery Shortages" value={stats.deliveryStockShortages} icon={AlertTriangle} color="red" alert={stats.deliveryStockShortages > 0} description="Need attention" delay={0.45} onClick={() => navigate('/deliveries')} />
@@ -83,10 +77,6 @@ const Dashboard: React.FC = () => {
         <StatCard title="Active Employees" value={stats.activeEmployees} icon={UserCircle} color="green" description="Staff accounts" delay={0.55} onClick={() => navigate('/employees')} />
         <StatCard title="Total Purchase" value={formatCurrency(stats.totalLifetimePurchase)} icon={History} color="blue" description="Lifetime purchase cost" delay={0.4} />
         <StatCard title="Unsold Stock" value={formatCurrency(stats.totalPurchaseCost)} icon={TrendingUp} color="orange" description="Current stock value" delay={0.5} />
-        <StatCard title="Monthly Revenue" value={formatCurrency(stats.monthlySales)} icon={DollarSign} color="green" description="Total revenue this month" delay={0.6} />
-        {systemInfo && (
-          <StatCard title="System Status" value="Online" icon={Server} color="blue" description={`Node: ${systemInfo.nodeVersion}`} delay={0.7} />
-        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -258,10 +248,10 @@ const Dashboard: React.FC = () => {
 
 interface StatCardProps {
   title: string; value: string | number; icon: any; color: 'blue' | 'green' | 'orange' | 'red';
-  trend?: string; alert?: boolean; description?: string; delay?: number; onClick?: () => void;
+  alert?: boolean; description?: string; delay?: number; onClick?: () => void;
 }
 
-const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, trend, alert, description, delay = 0, onClick }) => {
+const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, alert, description, delay = 0, onClick }) => {
   const colors = {
     blue: "bg-blue-50 text-blue-600 border-blue-100",
     green: "bg-green-50 text-green-600 border-green-100",
@@ -269,17 +259,35 @@ const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, tr
     red: "bg-red-50 text-red-600 border-red-100"
   };
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} whileHover={{ y: -5, scale: 1.02 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, type: "spring", stiffness: 100 }} onClick={onClick}
-      className={cn("bg-white p-6 rounded-[2rem] border shadow-sm shadow-gray-200/50 transition-all hover:shadow-2xl hover:shadow-blue-500/5 group relative overflow-hidden", alert ? "border-red-200 ring-4 ring-red-50" : "border-gray-100", onClick && "cursor-pointer")}>
-      {alert && <div className="absolute top-0 right-0 w-16 h-16 bg-red-500/5 -mr-8 -mt-8 rounded-full blur-2xl" />}
-      <div className="flex items-center justify-between mb-6 relative z-10">
-        <div className={cn("p-4 rounded-2xl border transition-colors group-hover:bg-white", colors[color])}><Icon size={24} /></div>
-        {trend && (<div className="flex items-center gap-1 text-[10px] font-bold text-green-600 bg-green-50 px-3 py-1.5 rounded-xl border border-green-100 uppercase tracking-wider"><ArrowUpRight size={12} />{trend}</div>)}
-      </div>
-      <div className="relative z-10">
-        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.2em] mb-1">{title}</h4>
-        <p className="text-2xl font-black text-gray-900 tracking-tighter mb-1">{value}</p>
-        {description && <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest opacity-60">{description}</p>}
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      whileHover={onClick ? { y: -2 } : undefined}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, type: "spring", stiffness: 120, damping: 18 }}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+      className={cn(
+        "bg-white px-4 py-4 rounded-[1.5rem] border shadow-sm shadow-gray-200/50 transition-all group relative overflow-hidden min-h-[96px]",
+        alert ? "border-red-200 ring-2 ring-red-50" : "border-gray-100",
+        onClick && "cursor-pointer hover:shadow-lg hover:shadow-blue-500/5 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+      )}
+    >
+      <div className="relative z-10 flex items-center gap-4 h-full">
+        <div className={cn("w-11 h-11 shrink-0 rounded-2xl border flex items-center justify-center transition-colors group-hover:bg-white", colors[color])}>
+          <Icon size={21} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[10px] leading-none font-bold text-gray-400 uppercase tracking-[0.18em] truncate">{title}</h4>
+          <p className="mt-1.5 text-2xl font-black text-gray-900 tracking-tight truncate">{value}</p>
+          {description && <p className="mt-1 text-[10px] leading-none text-gray-400 font-bold uppercase tracking-widest truncate">{description}</p>}
+        </div>
       </div>
     </motion.div>
   );
