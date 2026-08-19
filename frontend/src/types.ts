@@ -1,3 +1,15 @@
+// ============================================================
+// Frontend TypeScript Interfaces
+// ============================================================
+// These interfaces mirror the API response shapes (camelCase).
+// They are used throughout the frontend for type-safe props,
+// state, and API response handling.
+//
+// Note: Backend uses snake_case (e.g., shop_id), but the API
+// controller transforms to camelCase (e.g., shopId) before sending.
+// ============================================================
+
+/** A pharmacy shop */
 export interface Shop {
   id: string;
   name: string;
@@ -6,6 +18,7 @@ export interface Shop {
   createdAt: string;
 }
 
+/** Authenticated user profile (safe to send to frontend — no password_hash) */
 export interface UserProfile {
   id: string;
   email: string;
@@ -21,10 +34,11 @@ export interface UserProfile {
   updatedAt?: string;
 }
 
+/** Medicine inventory item — status is computed at runtime by the backend */
 export interface Medicine {
   id: string;
   shopId: string;
-  masterMedicineId?: string;
+  masterMedicineId?: string;  // Links to master catalog for autocomplete
   name: string;
   genericName?: string;
   brandManufacturer?: string;
@@ -47,9 +61,10 @@ export interface Medicine {
   createdAt?: string;
 }
 
+/** Master medicine catalog entry (imported via CSV, used for autocomplete) */
 export interface MasterMedicine {
   id: string;
-  brand_name: string;
+  brand_name: string;   // Note: uses snake_case as it comes directly from ES/DB
   generic_name: string;
   type?: string;
   dosage_form?: string;
@@ -57,9 +72,10 @@ export interface MasterMedicine {
   manufacturer?: string;
 }
 
+/** Employee (staff) profile — admin-managed */
 export interface Employee {
-  uid: string;
-  employeeId: string;
+  uid: string;          // Firebase-style UID (legacy, maps to users.id)
+  employeeId: string;   // Display ID
   email: string;
   name: string;
   role: 'employee';
@@ -75,13 +91,16 @@ export interface Employee {
   updatedAt?: string;
 }
 
+/** Reference to a file stored in MinIO (profile picture or NID document) */
+/** Reference to a file stored in MinIO (profile picture or NID document) */
 export interface FileReference {
-  key: string;
-  name: string;
-  contentType: string;
-  size: number;
+  key: string;          // MinIO object key
+  name: string;         // Original filename
+  contentType: string;  // MIME type
+  size: number;         // File size in bytes
 }
 
+/** Scheduled medicine delivery — includes computed timing and stock status */
 export interface CustomerDelivery {
   id: string;
   customerId: string;
@@ -102,6 +121,7 @@ export interface CustomerDelivery {
   updatedAt?: string;
 }
 
+/** Individual line item in a sale */
 export interface SaleItem {
   medicineId: string;
   name: string;
@@ -109,6 +129,7 @@ export interface SaleItem {
   price: number;
 }
 
+/** Completed sale transaction with line items */
 export interface Sale {
   id: string;
   shopId: string;
@@ -124,6 +145,7 @@ export interface Sale {
   createdAt: string;
 }
 
+/** Customer in the pharmacy directory */
 export interface Customer {
   id: string;
   shopId: string;
@@ -134,6 +156,7 @@ export interface Customer {
   createdAt?: string;
 }
 
+/** Record of a medicine purchase from a supplier */
 export interface PurchaseRecord {
   id: string;
   shopId: string;
@@ -145,6 +168,7 @@ export interface PurchaseRecord {
   createdAt: string;
 }
 
+/** Immutable audit trail entry */
 export interface AuditLog {
   id: string;
   shopId: string;
@@ -155,6 +179,7 @@ export interface AuditLog {
   createdAt: string;
 }
 
+/** Complete dashboard data returned by GET /dashboard/stats */
 export interface DashboardData {
   stats: {
     totalMedicines: number;
@@ -202,6 +227,7 @@ export interface DashboardData {
   deliveryStockProblems: CustomerDelivery[];
 }
 
+/** In-app notification for alerts and system events */
 export interface AppNotification {
   id: string;
   shopId: string;

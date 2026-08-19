@@ -1,3 +1,5 @@
+// Profile — Personal account settings, profile picture upload, and password change
+
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { API_BASE, api, getToken } from '../lib/apiClient';

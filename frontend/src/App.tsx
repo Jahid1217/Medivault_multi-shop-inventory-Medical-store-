@@ -1,3 +1,15 @@
+// ============================================================
+// App — Root Component & Route Definitions
+// ============================================================
+// This component sets up the provider hierarchy and routing:
+//   ErrorBoundary → AuthProvider → ToastProvider → Router → Routes
+//
+// Route structure:
+//   /login, /register       — Public (no auth required)
+//   / (and nested routes)   — Private (redirects to /login if not authenticated)
+//   *                        — Catch-all redirects to /
+// ============================================================
+
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthContext';
@@ -17,6 +29,11 @@ import ErrorBoundary from './components/ErrorBoundary';
 import LoadingScreen from './components/LoadingScreen';
 import { ToastProvider } from './components/ToastContext';
 
+/**
+ * PrivateRoute — Guard component that checks authentication.
+ * Shows a loading screen while auth state is being determined,
+ * redirects to /login if no user is authenticated.
+ */
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
@@ -30,21 +47,24 @@ const App: React.FC = () => {
         <ToastProvider>
           <Router>
             <Routes>
+              {/* Public routes — no authentication required */}
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
-              
+
+              {/* Protected routes — wrapped in Layout (sidebar + header) */}
               <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
-                <Route index element={<Dashboard />} />
-                <Route path="inventory" element={<Inventory />} />
-                <Route path="pos" element={<POS />} />
-                <Route path="sales" element={<Sales />} />
-                <Route path="customers" element={<Customers />} />
-                <Route path="employees" element={<Employees />} />
-                <Route path="audit-logs" element={<AuditLogs />} />
-                <Route path="deliveries" element={<Deliveries />} />
-                <Route path="profile" element={<Profile />} />
+                <Route index element={<Dashboard />} />           {/* Home: stats overview */}
+                <Route path="inventory" element={<Inventory />} /> {/* Medicine inventory CRUD */}
+                <Route path="pos" element={<POS />} />           {/* Point of Sale checkout */}
+                <Route path="sales" element={<Sales />} />       {/* Sales history */}
+                <Route path="customers" element={<Customers />} /> {/* Customer directory */}
+                <Route path="employees" element={<Employees />} /> {/* Staff management (admin) */}
+                <Route path="audit-logs" element={<AuditLogs />} /> {/* Activity log (admin) */}
+                <Route path="deliveries" element={<Deliveries />} /> {/* Delivery scheduling */}
+                <Route path="profile" element={<Profile />} />   {/* Personal profile */}
               </Route>
-              
+
+              {/* Catch-all: redirect unknown paths to home */}
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
           </Router>

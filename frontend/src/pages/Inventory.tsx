@@ -1,3 +1,20 @@
+// ============================================================
+// Inventory Management — Medicine CRUD & Catalog
+// ============================================================
+// Full inventory management interface with:
+//   - Status-based tab filtering (Active, Low Stock, Expiring, Expired, Out of Stock)
+//   - Search across name, generic, category, batch, barcode
+//   - Add/Edit/Delete medicines (admin only)
+//   - CSV import of master medicine catalog
+//   - Master medicine autocomplete (Elasticsearch-powered)
+//   - Barcode scanning for barcode field
+//   - Medicine detail modal (read-only view)
+//   - Responsive desktop table + mobile card layout
+//
+// Form validation enforces required fields, non-negative numbers,
+// and date ordering (expiry > purchase, expiry > today).
+// ============================================================
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { useLocation } from 'react-router-dom';
@@ -75,8 +92,10 @@ const categoryOptions = [
 
 const dosageFormOptions = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', 'Ointment', 'Drops', 'Inhaler', 'Gel', 'Suspension', 'Powder', 'Solution'];
 
+/** Returns today's date in YYYY-MM-DD format for input[type=date] */
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** Converts a Medicine object to form data shape (all values as strings for controlled inputs) */
 const medicineToForm = (medicine: Medicine): MedicineFormData => ({
   masterMedicineId: medicine.masterMedicineId || '',
   name: medicine.name || '',
@@ -130,6 +149,7 @@ const Inventory: React.FC = () => {
     [medicines]
   );
 
+/** Fetches all medicines for the current shop from the API */
   const fetchMedicines = async () => {
     try {
       const data = await api.get<Medicine[]>('/medicines');
@@ -141,6 +161,7 @@ const Inventory: React.FC = () => {
     }
   };
 
+  // Load medicines on mount
   useEffect(() => { fetchMedicines(); }, []);
 
   useEffect(() => {
@@ -171,6 +192,11 @@ const Inventory: React.FC = () => {
     setIsAutocompleteOpen(value.trim().length >= 2);
   };
 
+/**
+   * Master medicine autocomplete — debounced search (350ms).
+   * Queries Elasticsearch (or SQL fallback) when user types 2+ characters.
+   * Skips search if a master medicine is already selected.
+   */
   useEffect(() => {
     const term = formData.name.trim();
     if (!isModalOpen || formData.masterMedicineId || term.length < 2) {
@@ -190,11 +216,15 @@ const Inventory: React.FC = () => {
       } finally {
         setMasterSearchLoading(false);
       }
-    }, 350);
+    }, 350); // Debounce to avoid excessive API calls
 
     return () => window.clearTimeout(timeout);
   }, [formData.masterMedicineId, formData.name, isModalOpen]);
 
+/**
+   * Auto-fills form fields from a selected master medicine catalog entry.
+   * Clears related validation errors.
+   */
   const selectMasterMedicine = (medicine: MasterMedicine) => {
     setFormData((current) => ({
       ...current,
@@ -244,6 +274,11 @@ const Inventory: React.FC = () => {
     setFormErrors({});
   };
 
+/**
+   * Validates all medicine form fields.
+   * Checks: required fields, non-negative numbers, date ordering.
+   * Returns true if valid, false otherwise (errors shown inline).
+   */
   const validateForm = () => {
     const errors: Partial<Record<keyof MedicineFormData, string>> = {};
     const required: Array<[keyof MedicineFormData, string]> = [
@@ -290,6 +325,11 @@ const Inventory: React.FC = () => {
     reorderLevel: Number(formData.reorderLevel),
   });
 
+/**
+   * Form submission handler — creates or updates a medicine.
+   * Converts string form values to numbers for the API.
+   * Shows warning if selling price < purchase price.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || !validateForm()) return;
@@ -338,6 +378,11 @@ const Inventory: React.FC = () => {
     }
   };
 
+/**
+   * CSV import handler — sends raw CSV to the backend.
+   * Uses fetch() directly (not api.post) because the body is text/csv, not JSON.
+   * Shows results: imported, updated, skipped counts.
+   */
   const handleCsvImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -373,6 +418,10 @@ const Inventory: React.FC = () => {
     }
   };
 
+/**
+   * Filters medicines by active tab and search term.
+   * Search matches against: name, generic, category, manufacturer, batch, barcode.
+   */
   const filteredMedicines = medicines.filter(m => {
     const status = m.status || 'in_stock';
     if (activeTab === 'outOfStock' && status !== 'out_of_stock') return false;

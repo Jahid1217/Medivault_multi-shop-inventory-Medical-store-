@@ -1,21 +1,41 @@
+// ============================================================
+// Medicine Controller — Inventory CRUD & Master Catalog
+// ============================================================
+// Handles:
+//   - Listing medicines with computed status (in_stock, low_stock, etc.)
+//   - Adding/updating/deleting medicine batches
+//   - CSV import of master medicine catalog
+//   - Fuzzy search of master catalog (Elasticsearch or SQL fallback)
+//   - Auto-generated barcodes when not provided
+//   - Audit logging for all mutations
+// ============================================================
+
 import { Response } from 'express';
 import { isUsingSqlite, query } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
 import { indexMedicines, isElasticsearchEnabled, searchMedicines } from '../lib/elasticsearch.js';
 
+// Number of days before expiry to trigger "expiring_soon" status
 const expiryWarningDays = Number(process.env.EXPIRY_WARNING_DAYS || 30);
 
+/** Adds N days to a date (returns a new Date, does not mutate) */
 function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next;
 }
 
+/**
+ * Computes the runtime status of a medicine based on stock and expiry.
+ * Priority: expired > out_of_stock > expiring_soon > low_stock > in_stock
+ *
+ * @returns One of: 'expired', 'out_of_stock', 'expiring_soon', 'low_stock', 'in_stock'
+ */
 function getMedicineStatus(row: any) {
   const quantity = Number(row.quantity || 0);
   const reorderLevel = Number(row.reorder_level || 0);
   const expiryDate = new Date(row.expiry_date);
-  const today = new Date(new Date().toDateString());
+  const today = new Date(new Date().toDateString()); // Strip time for date-only comparison
   if (expiryDate < today) return 'expired';
   if (quantity === 0) return 'out_of_stock';
   if (expiryDate <= addDays(today, expiryWarningDays)) return 'expiring_soon';
@@ -23,16 +43,22 @@ function getMedicineStatus(row: any) {
   return 'in_stock';
 }
 
+/** Trims and stringifies a value, returning empty string for null/undefined */
 function normalizeText(value: unknown) {
   return String(value ?? '').trim();
 }
 
+/** Generates a unique barcode in format MV + timestamp + random digits */
 function generateBarcode() {
   const timestamp = Date.now().toString().slice(-9);
   const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
   return `MV${timestamp}${random}`;
 }
 
+/**
+ * Parses a single CSV line, respecting quoted fields (RFC 4180 compliant).
+ * Handles: escaped quotes (""→"), comma inside quotes, trimmed values.
+ */
 function parseCsvLine(line: string) {
   const values: string[] = [];
   let current = '';
@@ -43,10 +69,10 @@ function parseCsvLine(line: string) {
     const next = line[i + 1];
 
     if (char === '"' && quoted && next === '"') {
-      current += '"';
+      current += '"'; // Escaped quote inside quoted field
       i += 1;
     } else if (char === '"') {
-      quoted = !quoted;
+      quoted = !quoted; // Toggle quoted mode
     } else if (char === ',' && !quoted) {
       values.push(current.trim());
       current = '';
@@ -59,6 +85,12 @@ function parseCsvLine(line: string) {
   return values;
 }
 
+/**
+ * Parses a full CSV string into an array of medicine rows.
+ * Expected columns: Brand Name, Type, Dosage Form, Generic Name, Strength, Manufacturer
+ * Auto-detects header row by checking for "Brand Name" in column 0 and "Generic" in column 3.
+ * Strips BOM character if present (common in Excel-exported CSVs).
+ */
 function parseMedicineCsv(csv: string) {
   const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const rows = lines.map(parseCsvLine);
@@ -76,6 +108,7 @@ function parseMedicineCsv(csv: string) {
   }));
 }
 
+/** Maps a DB row to the MasterMedicineDocument shape for Elasticsearch indexing */
 function mapMasterMedicine(row: any) {
   return {
     id: row.id,
@@ -89,6 +122,11 @@ function mapMasterMedicine(row: any) {
   };
 }
 
+/**
+ * Generates a unique deduplication key for a master medicine row.
+ * Used to detect duplicates within a CSV import (case-insensitive).
+ * Uses unit separator (\x1F) as delimiter to avoid conflicts with medicine names.
+ */
 function masterMedicineKey(row: {
   brandName: string;
   genericName: string;
@@ -103,6 +141,12 @@ function masterMedicineKey(row: {
   ].join('\u001f');
 }
 
+/**
+ * Bulk upserts master medicine rows into PostgreSQL.
+ * Uses ON CONFLICT for atomic insert-or-update based on the unique constraint.
+ * Processes in chunks of 500 to avoid parameter limit issues.
+ * Returns counts and rows for Elasticsearch indexing.
+ */
 async function upsertMasterMedicinesPostgres(rows: ReturnType<typeof parseMedicineCsv>) {
   const chunkSize = 500;
   const indexedRows: any[] = [];
@@ -152,6 +196,11 @@ async function upsertMasterMedicinesPostgres(rows: ReturnType<typeof parseMedici
   return { indexedRows, inserted, updated };
 }
 
+/**
+ * Upserts master medicine rows into SQLite.
+ * SQLite doesn't support multi-row ON CONFLICT, so we do individual SELECT + INSERT/UPDATE.
+ * Slower than PostgreSQL but works for local development.
+ */
 async function upsertMasterMedicinesSqlite(rows: ReturnType<typeof parseMedicineCsv>) {
   const indexedRows: any[] = [];
   let inserted = 0;
@@ -194,6 +243,7 @@ async function upsertMasterMedicinesSqlite(rows: ReturnType<typeof parseMedicine
   return { indexedRows, inserted, updated };
 }
 
+/** GET /medicines — Lists all medicines for the authenticated user's shop with computed status */
 export async function getMedicines(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
@@ -238,6 +288,12 @@ export async function getMedicines(req: AuthRequest, res: Response) {
   }
 }
 
+/**
+ * POST /medicines — Adds a new medicine batch to inventory.
+ * Validates all required fields, checks for duplicate barcodes,
+ * auto-generates barcode if not provided, creates purchase record,
+ * and writes audit log.
+ */
 export async function addMedicine(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;

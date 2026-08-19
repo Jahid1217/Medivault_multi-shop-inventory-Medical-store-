@@ -1,7 +1,20 @@
+// ============================================================
+// Sale Controller — Checkout & Sales History
+// ============================================================
+// Handles:
+//   - Listing sales with item details (for Sales History page)
+//   - Processing checkout (transactional: validate → deduct stock → record sale → audit log)
+// ============================================================
+
 import { Response } from 'express';
 import { query, getClient } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
 
+/**
+ * GET /sales — Lists all sales for the shop, with nested sale items.
+ * Returns sales in reverse chronological order.
+ * Each sale includes its items (medicine name, quantity, price at time of sale).
+ */
 export async function getSales(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
@@ -12,6 +25,7 @@ export async function getSales(req: AuthRequest, res: Response) {
       [shopId]
     );
 
+    // Fetch line items for each sale (could be optimized with a JOIN in production)
     const sales = await Promise.all(
       salesResult.rows.map(async (row: any) => {
         const itemsResult = await query(
@@ -47,6 +61,29 @@ export async function getSales(req: AuthRequest, res: Response) {
   }
 }
 
+/**
+ * POST /sales/checkout — Processes a complete sale transaction.
+ *
+ * This is the most critical endpoint. It runs inside a database transaction
+ * to ensure atomicity: either ALL stock deductions succeed, or NONE do.
+ *
+ * Flow:
+ *   1. Validate cart is non-empty and payment method is provided
+ *   2. BEGIN transaction
+ *   3. For each cart item:
+ *      a. Verify medicine exists in the shop
+ *      b. Verify medicine is not expired
+ *      c. Verify sufficient stock
+ *      d. Calculate total and profit
+ *      e. Deduct stock
+ *   4. Create sale record (with employee who processed it)
+ *   5. Create sale_items records
+ *   6. Write audit log
+ *   7. COMMIT transaction
+ *   8. Return sale details to frontend
+ *
+ * On any failure: ROLLBACK all changes and return error.
+ */
 export async function checkout(req: AuthRequest, res: Response) {
   const client = await getClient();
 
@@ -64,12 +101,13 @@ export async function checkout(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Payment method is required.' });
     }
 
+    // Start transaction — all operations below are atomic
     await client.query('BEGIN');
 
     let total = 0;
     let totalProfit = 0;
 
-    // Validate and calculate
+    // Validate each item and deduct stock
     for (const item of items) {
       const medResult = await client.query(
         'SELECT id, quantity, purchase_price, selling_price, expiry_date FROM medicines WHERE id = $1 AND shop_id = $2',
@@ -82,26 +120,29 @@ export async function checkout(req: AuthRequest, res: Response) {
       }
 
       const med = medResult.rows[0];
+      // Reject expired medicines
       if (new Date(med.expiry_date) < new Date(new Date().toDateString())) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: `Expired medicine cannot be sold: ${item.name}.` });
       }
+      // Reject if stock is insufficient
       if (med.quantity < item.quantity) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: `Insufficient stock for ${item.name}. Available: ${med.quantity}` });
       }
 
+      // Accumulate totals (selling price × qty for revenue, margin × qty for profit)
       total += item.price * item.quantity;
       totalProfit += (item.price - Number(med.purchase_price)) * item.quantity;
 
-      // Update stock
+      // Deduct stock
       await client.query(
         'UPDATE medicines SET quantity = quantity - $1 WHERE id = $2',
         [item.quantity, item.medicineId]
       );
     }
 
-    // Create sale
+    // Create the sale record
     const saleResult = await client.query(
       `INSERT INTO sales (shop_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
@@ -110,7 +151,7 @@ export async function checkout(req: AuthRequest, res: Response) {
 
     const saleId = saleResult.rows[0].id;
 
-    // Insert sale items
+    // Create line items (snapshots medicine name and price at time of sale)
     for (const item of items) {
       await client.query(
         `INSERT INTO sale_items (sale_id, medicine_id, name, quantity, price)
@@ -119,13 +160,14 @@ export async function checkout(req: AuthRequest, res: Response) {
       );
     }
 
-    // Audit log
+    // Record in audit trail
     await client.query(
       `INSERT INTO audit_logs (shop_id, user_id, user_name, action, details)
        VALUES ($1, $2, $3, $4, $5)`,
       [shopId, userId, userName, 'COMPLETE_SALE', `Completed sale of ${items.length} items for ৳${total.toFixed(2)}`]
     );
 
+    // Commit all changes atomically
     await client.query('COMMIT');
 
     return res.status(201).json({
@@ -142,10 +184,11 @@ export async function checkout(req: AuthRequest, res: Response) {
       createdAt: saleResult.rows[0].created_at,
     });
   } catch (error: any) {
+    // Rollback on any error — no partial state
     await client.query('ROLLBACK');
     console.error('Checkout error:', error);
     return res.status(500).json({ error: 'Failed to process checkout.' });
   } finally {
-    client.release();
+    client.release(); // Always release the client back to the pool
   }
 }

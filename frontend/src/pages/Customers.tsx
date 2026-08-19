@@ -1,3 +1,5 @@
+// Customers — Customer directory with purchase history and recurring medicine tracking
+
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { api } from '../lib/apiClient';

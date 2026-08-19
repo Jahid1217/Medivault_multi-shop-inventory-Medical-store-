@@ -1,3 +1,5 @@
+// Dashboard — Home page with stats overview, charts, alerts, and recent activity
+
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { useNavigate } from 'react-router-dom';

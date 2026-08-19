@@ -1,3 +1,5 @@
+// Deliveries — Schedule, track, and manage medicine deliveries to customers
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { CustomerDelivery } from '../types';
 import { api } from '../lib/apiClient';

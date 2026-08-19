@@ -1,10 +1,13 @@
+// LoadingScreen — Shown during initial data fetches and page transitions
+// Supports two modes: full-screen (default) and compact (inline, for page-level loading)
+
 import React from 'react';
 import { Loader2, Package } from 'lucide-react';
 
 interface LoadingScreenProps {
-  title?: string;
-  message?: string;
-  compact?: boolean;
+  title?: string;    // Main heading (e.g., "Loading workspace")
+  message?: string;  // Subtitle description
+  compact?: boolean; // If true, renders inline instead of full-screen (for POS, Inventory)
 }
 
 const LoadingScreen: React.FC<LoadingScreenProps> = ({

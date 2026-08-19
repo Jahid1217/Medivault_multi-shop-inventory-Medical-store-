@@ -1,3 +1,5 @@
+// Register — New shop and admin account creation page
+
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../lib/apiClient';

@@ -1,39 +1,61 @@
+// ============================================================
+// Database Connection Layer
+// ============================================================
+// This module provides a unified query interface that works with
+// both PostgreSQL (production) and SQLite (local development).
+//
+// Database selection logic:
+//   - If DATABASE_URL is set → uses PostgreSQL via connection pool
+//   - If DATABASE_URL is not set or USE_SQLITE=true → uses SQLite
+//
+// The query() and getClient() functions abstract away the
+// differences, so controllers don't need to know which DB is
+// in use.
+// ============================================================
+
 import dotenv from 'dotenv';
 import pg from 'pg';
 import * as sqlite from './sqlite.js';
 
 dotenv.config();
 
-// Determine which database to use
+// Auto-select SQLite when no DATABASE_URL is provided (zero-config local dev)
 const USE_SQLITE = process.env.USE_SQLITE === 'true' || !process.env.DATABASE_URL;
 let pool: any = null;
 
+/** Returns whether the app is using SQLite instead of PostgreSQL */
 export function isUsingSqlite() {
   return USE_SQLITE;
 }
 
-// Initialize PostgreSQL if DATABASE_URL is provided
+// Initialize PostgreSQL connection pool if DATABASE_URL is set
 if (!USE_SQLITE) {
   const { Pool } = pg;
   pool = new Pool({
     connectionString: process.env.DATABASE_URL,
   });
 
+  // Handle idle connection errors (e.g., DB restart) without crashing the server
   pool.on('error', (err: any) => {
     console.error('Unexpected error on idle PostgreSQL client', err);
-    // Don't exit, allow fallback to SQLite
   });
 }
 
 export default pool;
 
-// Query function that works with both PostgreSQL and SQLite
+/**
+ * Unified query function — works with both PostgreSQL and SQLite.
+ * Logs slow queries (>100ms) for performance monitoring.
+ *
+ * @param text   - SQL query string with $1, $2... placeholders (PostgreSQL style)
+ * @param params - Optional array of parameter values
+ * @returns Query result with .rows property
+ */
 export async function query(text: string, params?: any[]) {
   if (USE_SQLITE) {
     return await sqlite.query(text, params);
   }
 
-  // PostgreSQL
   if (!pool) {
     throw new Error('PostgreSQL pool not initialized');
   }
@@ -41,13 +63,18 @@ export async function query(text: string, params?: any[]) {
   const start = Date.now();
   const res = await pool.query(text, params);
   const duration = Date.now() - start;
+  // Flag slow queries for investigation
   if (duration > 100) {
     console.log('Slow query:', { text: text.substring(0, 80), duration, rows: res.rowCount });
   }
   return res;
 }
 
-// Get client for transactions
+/**
+ * Gets a dedicated database client for transactional operations.
+ * Caller must release the client when done (client.release() for PG).
+ * For SQLite, returns a wrapped client that mimics the PG client API.
+ */
 export async function getClient() {
   if (USE_SQLITE) {
     return await sqlite.getClient();
@@ -56,11 +83,19 @@ export async function getClient() {
   if (!pool) {
     throw new Error('PostgreSQL pool not initialized');
   }
-  
+
   const client = await pool.connect();
   return client;
 }
 
+// --------------------------------------------------------------
+// Schema Migration Definitions
+// --------------------------------------------------------------
+// These define columns that may not exist in older database
+// instances. ensureDatabaseSchema() adds any missing columns
+// at startup (safe to run repeatedly — uses ADD COLUMN IF NOT EXISTS).
+
+/** Columns to add to the medicines table if missing */
 const medicineColumnMigrations = [
   { name: 'master_medicine_id', pgType: 'UUID REFERENCES medicines_master_data(id) ON DELETE SET NULL', sqliteType: 'TEXT' },
   { name: 'brand_manufacturer', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
@@ -74,6 +109,7 @@ const medicineColumnMigrations = [
   { name: 'notes', pgType: 'TEXT', sqliteType: 'TEXT' },
 ];
 
+/** Columns to add to the users table if missing (profile pictures, NID docs, etc.) */
 const userColumnMigrations = [
   { name: 'phone', pgType: 'VARCHAR(50)', sqliteType: 'VARCHAR(50)' },
   { name: 'address', pgType: 'TEXT', sqliteType: 'TEXT' },
@@ -89,6 +125,9 @@ const userColumnMigrations = [
   { name: 'nid_document_size', pgType: 'INTEGER', sqliteType: 'INTEGER' },
   { name: 'updated_at', pgType: 'TIMESTAMPTZ DEFAULT NOW()', sqliteType: 'DATETIME DEFAULT CURRENT_TIMESTAMP' },
 ];
+
+// CREATE TABLE statements for tables that may not exist yet
+// (used by ensureDatabaseSchema to create missing tables)
 
 const customerDeliveriesSql = {
   pg: `CREATE TABLE IF NOT EXISTS customer_deliveries (
@@ -175,19 +214,35 @@ const medicinesMasterDataSql = {
   )`,
 };
 
+/**
+ * Ensures the database schema is up-to-date at server startup.
+ * Safe to run multiple times (idempotent).
+ *
+ * Actions:
+ *   1. Creates tables that may not exist yet (master data, deliveries, notifications)
+ *   2. Adds missing columns to existing tables (for schema migrations)
+ *   3. Creates indexes for query performance
+ *   4. Normalizes email casing for consistent lookups
+ *
+ * Handles both PostgreSQL and SQLite with separate migration paths.
+ */
 export async function ensureDatabaseSchema() {
   if (USE_SQLITE) {
+    // SQLite: must check existing columns before ALTER TABLE (no IF NOT EXISTS for columns)
     await sqlite.query(medicinesMasterDataSql.sqlite);
 
+    // Check which columns already exist on the medicines table
     const medicineInfo = await sqlite.query('PRAGMA table_info(medicines)');
     const existingMedicineColumns = new Set(medicineInfo.rows.map((row: any) => row.name));
 
+    // Add any missing columns (safe to run repeatedly)
     for (const column of medicineColumnMigrations) {
       if (!existingMedicineColumns.has(column.name)) {
         await sqlite.query(`ALTER TABLE medicines ADD COLUMN ${column.name} ${column.sqliteType}`);
       }
     }
 
+    // Same migration pattern for users table
     const userInfo = await sqlite.query('PRAGMA table_info(users)');
     const existingUserColumns = new Set(userInfo.rows.map((row: any) => row.name));
     for (const column of userColumnMigrations) {
@@ -195,6 +250,8 @@ export async function ensureDatabaseSchema() {
         await sqlite.query(`ALTER TABLE users ADD COLUMN ${column.name} ${column.sqliteType}`);
       }
     }
+
+    // Create tables and indexes (IF NOT EXISTS makes these safe)
     await sqlite.query(customerDeliveriesSql.sqlite);
     await sqlite.query(notificationsSql.sqlite);
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
@@ -209,14 +266,21 @@ export async function ensureDatabaseSchema() {
     return;
   }
 
+  // PostgreSQL: uses native IF NOT EXISTS syntax
   await query(medicinesMasterDataSql.pg);
+
+  // Normalize email casing to prevent duplicate accounts with different cases
   await query('UPDATE users SET email = LOWER(TRIM(email)) WHERE email <> LOWER(TRIM(email))');
+
+  // Add any missing columns (PostgreSQL supports ADD COLUMN IF NOT EXISTS)
   for (const column of medicineColumnMigrations) {
     await query(`ALTER TABLE medicines ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
   for (const column of userColumnMigrations) {
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
+
+  // Create tables and performance indexes
   await query(customerDeliveriesSql.pg);
   await query(notificationsSql.pg);
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');

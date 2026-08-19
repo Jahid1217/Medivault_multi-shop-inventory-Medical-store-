@@ -1,3 +1,5 @@
+// Audit Logs — System activity trail with date and action filtering (admin only)
+
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { api } from '../lib/apiClient';

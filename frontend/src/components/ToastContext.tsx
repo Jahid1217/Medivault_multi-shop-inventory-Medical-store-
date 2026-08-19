@@ -1,3 +1,15 @@
+// ============================================================
+// ToastContext — Global Notification Toasts
+// ============================================================
+// Provides a showToast() function available to any component.
+// Toasts auto-dismiss after 4.5 seconds.
+// Supports three types: success (green), error (red), info (blue).
+//
+// Usage:
+//   const { showToast } = useToast();
+//   showToast({ type: 'success', title: 'Saved!', message: 'Medicine added.' });
+// ============================================================
+
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -6,7 +18,7 @@ import { cn } from '../lib/utils';
 type ToastType = 'success' | 'error' | 'info';
 
 interface Toast {
-  id: number;
+  id: number;      // Unique ID for animation key and auto-removal
   type: ToastType;
   title: string;
   message?: string;
@@ -21,6 +33,7 @@ const ToastContext = createContext<ToastContextType>({ showToast: () => {} });
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
+  /** Adds a toast to the stack and schedules auto-removal after 4.5s */
   const showToast = (toast: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
     setToasts((current) => [...current, { ...toast, id }]);

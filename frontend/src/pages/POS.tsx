@@ -1,8 +1,27 @@
+// ============================================================
+// POS (Point of Sale) — Checkout Interface
+// ============================================================
+// The main sales terminal where cashiers process transactions.
+// Features:
+//   - Medicine catalog with search and barcode scanning
+//   - Grid/Row view toggle (persisted in localStorage)
+//   - Cart with quantity controls (+/- buttons and direct input)
+//   - Customer info with auto-lookup by phone
+//   - Payment method selection (Cash, bKash, Nagad, Card)
+//   - Checkout with stock validation and profit calculation
+//   - PDF receipt generation
+//
+// Layout:
+//   Left panel:  Medicine catalog (search + grid/row list)
+//   Right panel: Order Summary (cart, customer info, payment, checkout)
+//   Mobile: Cart is hidden behind a floating button, opens as overlay
+// ============================================================
+
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { api } from '../lib/apiClient';
 import { Medicine, SaleItem, Customer } from '../types';
-import { 
+import {
   Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, CheckCircle,
   Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List
 } from 'lucide-react';
@@ -18,24 +37,37 @@ import LoadingScreen from '../components/LoadingScreen';
 const POS: React.FC = () => {
   const { shop, user } = useAuth();
   const { showToast } = useToast();
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [cart, setCart] = useState<SaleItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [success, setSuccess] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [medicines, setMedicines] = useState<Medicine[]>([]);   // All available medicines
+  const [searchTerm, setSearchTerm] = useState('');              // Search/filter text
+  const [cart, setCart] = useState<SaleItem[]>([]);              // Current cart items
+  const [loading, setLoading] = useState(false);                 // Checkout in progress
+  const [dataLoading, setDataLoading] = useState(true);          // Initial data fetch
+  const [success, setSuccess] = useState(false);                 // Checkout completed
+  const [customerName, setCustomerName] = useState('');          // Optional customer name
+  const [customerPhone, setCustomerPhone] = useState('');        // Optional customer phone
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bkash' | 'nogod' | 'card' | ''>('');
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [showPrintModal, setShowPrintModal] = useState(false);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);    // Barcode scanner modal
+  const [showPrintModal, setShowPrintModal] = useState(false);   // Post-checkout print dialog
+  const [customers, setCustomers] = useState<Customer[]>([]);    // Customer directory (for phone lookup)
+  const [isCartOpen, setIsCartOpen] = useState(false);           // Mobile cart overlay
+  // Grid vs Row view, persisted in localStorage
   const [viewMode, setViewMode] = useState<'grid' | 'row'>(() => {
     try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
   });
-  const receiptRef = useRef<HTMLDivElement>(null);
+  const receiptRef = useRef<HTMLDivElement>(null);  // Ref for PDF receipt generation
 
+  // --------------------------------------------------------------
+  // PDF Receipt Generation
+  // --------------------------------------------------------------
+  /**
+   * Converts the hidden receipt HTML element to a canvas, then to PDF.
+   * Uses html2canvas for rendering and jsPDF for PDF creation.
+   * The receipt element is temporarily made visible, captured, then hidden again.
+   */
   const handlePrint = async () => {
     if (!receiptRef.current) return;
     try {
@@ -53,6 +85,10 @@ const POS: React.FC = () => {
     } catch (error) { console.error("PDF Generation error:", error); showToast({ type: 'error', title: 'Receipt could not be generated', message: 'Please try printing the receipt again.' }); }
   };
 
+  // --------------------------------------------------------------
+  // Data Loading
+  // --------------------------------------------------------------
+  // Fetch medicines and customers in parallel on mount
   useEffect(() => {
     Promise.all([
       api.get<Medicine[]>('/medicines').then(setMedicines),
@@ -62,12 +98,23 @@ const POS: React.FC = () => {
       .finally(() => setDataLoading(false));
   }, []);
 
+  // --------------------------------------------------------------
+  // Customer Auto-Lookup
+  // --------------------------------------------------------------
+  /** When the phone number matches an existing customer, auto-fill their name */
   const handlePhoneChange = (phone: string) => {
     setCustomerPhone(phone);
     const existing = customers.find(c => c.phone === phone);
     if (existing) setCustomerName(existing.name);
   };
 
+  // --------------------------------------------------------------
+  // Cart Management
+  // --------------------------------------------------------------
+  /**
+   * Adds a medicine to the cart, or increments its quantity if already present.
+   * Prevents: adding expired medicines, exceeding available stock.
+   */
   const addToCart = (medicine: Medicine) => {
     if (medicine.quantity <= 0) return;
     const isExpired = medicine.status === 'expired' || isBefore(new Date(medicine.expiryDate), new Date());
@@ -82,6 +129,12 @@ const POS: React.FC = () => {
     });
   };
 
+  // --------------------------------------------------------------
+  // Barcode Scanner
+  // --------------------------------------------------------------
+  // Initializes the Html5QrcodeScanner when the scanner modal opens.
+  // The scanner uses the device camera to detect barcodes/QR codes.
+  // On successful scan: matches barcode to medicine → adds to cart → closes scanner.
   useEffect(() => {
     let scanner: Html5QrcodeScanner | null = null;
     if (isScannerOpen) {
@@ -93,6 +146,7 @@ const POS: React.FC = () => {
     }
   }, [isScannerOpen, medicines]);
 
+/** Matches scanned barcode against medicine inventory and adds to cart */
   const handleBarcodeScan = (code: string) => {
     if (code) {
       const medicine = medicines.find(m => m.barcode === code);
@@ -100,6 +154,7 @@ const POS: React.FC = () => {
     }
   };
 
+/** Increments/decrements cart item quantity. Respects min (1) and max (stock) bounds. */
   const updateCartQuantity = (medicineId: string, delta: number) => {
     setCart(prev => prev.map(item => {
       if (item.medicineId === medicineId) {
@@ -113,6 +168,7 @@ const POS: React.FC = () => {
     }));
   };
 
+/** Sets cart item quantity from direct text input. Clamps to available stock. */
   const setCartQuantity = (medicineId: string, raw: string) => {
     if (raw === '') {
       setCart(prev => prev.map(item =>
@@ -130,6 +186,7 @@ const POS: React.FC = () => {
     }));
   };
 
+/** Ensures quantity is at least 1 after the user finishes editing (on blur/Enter) */
   const commitCartQuantity = (medicineId: string) => {
     setCart(prev => prev.map(item => {
       if (item.medicineId !== medicineId) return item;
@@ -138,9 +195,17 @@ const POS: React.FC = () => {
     }));
   };
 
+  /** Removes an item from the cart entirely */
   const removeFromCart = (medicineId: string) => { setCart(prev => prev.filter(item => item.medicineId !== medicineId)); };
+
+  /** Cart total: sum of (unit price × quantity) for all items */
   const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
+/**
+   * Processes the checkout — sends cart data to the backend.
+   * On success: shows print modal, refreshes medicine stock.
+   * On failure: shows error toast.
+   */
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     setLoading(true);
@@ -158,8 +223,13 @@ const POS: React.FC = () => {
     }
   };
 
+/** Resets the entire order state for a new transaction */
   const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); };
 
+  // --------------------------------------------------------------
+  // Medicine Filtering
+  // --------------------------------------------------------------
+  // Excludes expired and out-of-stock medicines; filters by name or barcode
   const filteredMedicines = medicines.filter(m => {
     const isExpired = m.status === 'expired' || isBefore(new Date(m.expiryDate), new Date());
     if (isExpired || m.status === 'out_of_stock') return false;

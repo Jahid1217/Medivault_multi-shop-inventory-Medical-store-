@@ -1,3 +1,5 @@
+// Employees — Staff management with profile, salary, and document uploads (admin only)
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { API_BASE, api, getToken } from '../lib/apiClient';

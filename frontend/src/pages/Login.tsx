@@ -1,3 +1,5 @@
+// Login — Email/password authentication page
+
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../components/AuthContext';

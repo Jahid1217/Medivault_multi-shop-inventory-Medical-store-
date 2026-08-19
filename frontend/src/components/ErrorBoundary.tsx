@@ -1,3 +1,11 @@
+// ============================================================
+// ErrorBoundary — React Error Catcher
+// ============================================================
+// Catches unhandled JavaScript errors in the component tree
+// and displays a user-friendly error page instead of a blank screen.
+// Wraps the entire app at the top level in App.tsx.
+// ============================================================
+
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
@@ -22,10 +30,12 @@ class ErrorBoundary extends Component<Props, State> {
     this.props = props;
   }
 
+  /** React lifecycle: called when a child component throws */
   static getDerivedStateFromError(error: Error): State {
     return { hasError: true, error };
   }
 
+  /** Logs the error to console for debugging */
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Uncaught error:', error, errorInfo);
   }

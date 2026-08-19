@@ -1,3 +1,15 @@
+// ============================================================
+// Auth Controller — Registration, Login, Profile Management
+// ============================================================
+// Handles:
+//   - Shop + admin account creation (register)
+//   - JWT-based login
+//   - Profile retrieval (/me endpoint)
+//   - Profile updates (name, profile picture)
+//   - Password changes
+//   - Profile picture upload/download via MinIO
+// ============================================================
+
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db/index.js';
@@ -5,10 +17,12 @@ import { generateToken } from '../middleware/auth.js';
 import { AuthRequest } from '../types/index.js';
 import { deletePrivateFile, readPrivateFile, uploadPrivateFile } from '../lib/storage.js';
 
+/** Normalizes email to lowercase and trims whitespace for consistent lookups */
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
+/** Transforms a DB user row into the safe API response shape (no password_hash) */
 function userResponse(user: any) {
   return {
     id: user.id,
@@ -26,6 +40,10 @@ function userResponse(user: any) {
   };
 }
 
+/**
+ * Cleans up orphaned profile pictures from MinIO.
+ * Only deletes if no other user references the same file key.
+ */
 async function deleteProfilePictureIfUnreferenced(key?: string | null) {
   if (!key) return;
   const references = await query('SELECT COUNT(*) as count FROM users WHERE profile_picture_key = $1', [key]);
@@ -34,6 +52,10 @@ async function deleteProfilePictureIfUnreferenced(key?: string | null) {
   }
 }
 
+/**
+ * POST /register — Creates a new shop and admin account.
+ * Flow: validate → check duplicate email → hash password → create shop → create user → link owner → return JWT
+ */
 export async function register(req: AuthRequest, res: Response) {
   try {
     const { name, email, password, shopName } = req.body;
@@ -47,24 +69,24 @@ export async function register(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
     }
 
-    // Check if email already exists
+    // Check if email already exists (case-insensitive)
     const existingUser = await query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [normalizedEmail]);
     if (existingUser.rows.length > 0) {
       return res.status(409).json({ error: 'An account with this email already exists. Please log in instead.' });
     }
 
-    // Hash password
+    // Hash password with bcrypt (salt rounds = 10)
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // Create shop
+    // Create the pharmacy shop
     const shopResult = await query(
       'INSERT INTO shops (name, created_at) VALUES ($1, NOW()) RETURNING id',
       [shopName]
     );
     const shopId = shopResult.rows[0].id;
 
-    // Create user
+    // Create the admin user (first user of the shop is always admin)
     const userResult = await query(
       `INSERT INTO users (email, password_hash, name, role, shop_id, salary, created_at)
        VALUES ($1, $2, $3, 'admin', $4, 0, NOW()) RETURNING id, email, name, role, shop_id, salary, created_at`,
@@ -72,7 +94,7 @@ export async function register(req: AuthRequest, res: Response) {
     );
     const user = userResult.rows[0];
 
-    // Update shop owner
+    // Link the shop owner
     await query('UPDATE shops SET owner_id = $1 WHERE id = $2', [user.id, shopId]);
 
     // Generate token

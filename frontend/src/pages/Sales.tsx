@@ -1,3 +1,5 @@
+// Sales History — Browse past transactions with date filtering and revenue stats
+
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { api } from '../lib/apiClient';
