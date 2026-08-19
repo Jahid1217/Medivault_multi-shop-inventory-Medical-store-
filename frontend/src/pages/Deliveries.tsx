@@ -1,4 +1,17 @@
-// Deliveries — Schedule, track, and manage medicine deliveries to customers
+// ============================================================
+// Deliveries — Customer Medicine Delivery Tracking
+// ============================================================
+// Tracks scheduled medicine deliveries to customers:
+//   - Summary cards: due today, overdue, upcoming, stock problems
+//   - Delivery table with customer, medicine, quantity, and dates
+//   - Search by customer name, medicine name, or status
+//   - Filter by: All, Today, Soon, Overdue, Stock Shortages
+//   - Color-coded timing status (overdue=red, due_today=orange, etc.)
+//   - Stock availability badges (available=green, shortage=red)
+//
+// Data is fetched from GET /deliveries on mount.
+// Delivery statuses and stock status are computed by the backend.
+// ============================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { CustomerDelivery } from '../types';
@@ -28,11 +41,18 @@ const stockLabel: Record<string, string> = {
 
 const Deliveries: React.FC = () => {
   const { showToast } = useToast();
-  const [deliveries, setDeliveries] = useState<CustomerDelivery[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
 
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [deliveries, setDeliveries] = useState<CustomerDelivery[]>([]); // All deliveries
+  const [loading, setLoading] = useState(true);                        // Loading state
+  const [searchTerm, setSearchTerm] = useState('');                    // Search filter
+  const [filter, setFilter] = useState<Filter>('all');                 // Timing/stock filter
+
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
   useEffect(() => {
     api.get<CustomerDelivery[]>('/deliveries')
       .then(setDeliveries)
@@ -40,6 +60,10 @@ const Deliveries: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  // --------------------------------------------------------------
+  // Filtering
+  // --------------------------------------------------------------
+  // Memoized filter: combines search term and timing/stock status filters.
   const filtered = useMemo(() => deliveries.filter((delivery) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = delivery.customerName.toLowerCase().includes(term) ||

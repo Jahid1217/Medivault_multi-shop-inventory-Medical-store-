@@ -1,4 +1,18 @@
-// Customers — Customer directory with purchase history and recurring medicine tracking
+// ============================================================
+// Customers — Customer Directory & Management
+// ============================================================
+// Manages the pharmacy's customer database:
+//   - Customer cards with contact info and recurring medicines
+//   - Add/Edit/Delete customer records (modal form)
+//   - Purchase history modal (fetches sales per customer)
+//   - Recurring/subscription medicine tracking per customer
+//   - Search by name or phone number
+//
+// Data sources:
+//   - GET /customers — all customers for the shop
+//   - GET /medicines — for recurring medicine dropdown
+//   - GET /customers/:id/sales — purchase history (on demand)
+// ============================================================
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -18,21 +32,31 @@ import LoadingScreen from '../components/LoadingScreen';
 const Customers: React.FC = () => {
   const { shop } = useAuth();
   const { showToast } = useToast();
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [pageLoading, setPageLoading] = useState(true);
-  const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
-  const [customerSales, setCustomerSales] = useState<Sale[]>([]);
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
-  const [newRecurringMed, setNewRecurringMed] = useState('');
 
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [customers, setCustomers] = useState<Customer[]>([]);   // All customers from API
+  const [searchTerm, setSearchTerm] = useState('');             // Search filter
+  const [isModalOpen, setIsModalOpen] = useState(false);       // Add/Edit modal visibility
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null); // Customer being edited
+  const [loading, setLoading] = useState(false);                // Form submission loading
+  const [pageLoading, setPageLoading] = useState(true);         // Initial data fetch loading
+  const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null); // Customer for history modal
+  const [customerSales, setCustomerSales] = useState<Sale[]>([]); // Purchase history for selected customer
+  const [medicines, setMedicines] = useState<Medicine[]>([]);   // All medicines (for recurring med dropdown)
+  const [newRecurringMed, setNewRecurringMed] = useState('');   // Selected medicine for recurring list
+
+  // Form data for add/edit customer
   const [formData, setFormData] = useState({
     name: '', phone: '', address: '', recurringMedicines: [] as string[]
   });
 
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
+  // Fetches customers and medicines in parallel on mount.
+  // Medicines are needed for the recurring medicine dropdown.
   useEffect(() => {
     Promise.all([
       api.get<Customer[]>('/customers').then(setCustomers),
@@ -42,6 +66,11 @@ const Customers: React.FC = () => {
       .finally(() => setPageLoading(false));
   }, []);
 
+  // --------------------------------------------------------------
+  // Purchase History
+  // --------------------------------------------------------------
+  // Fetches sales for a specific customer when the history modal opens.
+  // Cleared when modal closes (historyCustomer becomes null).
   useEffect(() => {
     if (!historyCustomer) { setCustomerSales([]); return; }
     api.get<Sale[]>(`/customers/${historyCustomer.id}/sales`)
@@ -49,6 +78,10 @@ const Customers: React.FC = () => {
       .catch(() => showToast({ type: 'error', title: 'Purchase history could not load', message: 'Please try opening the history again.' }));
   }, [historyCustomer]);
 
+  // --------------------------------------------------------------
+  // CRUD Handlers
+  // --------------------------------------------------------------
+  /** Creates or updates a customer. After save, refetches the full list. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -71,6 +104,7 @@ const Customers: React.FC = () => {
     }
   };
 
+  /** Deletes a customer after confirmation. Updates local state immediately. */
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this customer?')) {
       try {
@@ -83,6 +117,7 @@ const Customers: React.FC = () => {
     }
   };
 
+  // Filter customers by name or phone number
   const filteredCustomers = customers.filter(c =>
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) || c.phone.includes(searchTerm)
   );

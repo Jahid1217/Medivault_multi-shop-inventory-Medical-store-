@@ -1,4 +1,18 @@
-// Profile — Personal account settings, profile picture upload, and password change
+// ============================================================
+// Profile — Personal Account Settings
+// ============================================================
+// Allows the current user to manage their profile:
+//   - View account info (name, email, role, shop)
+//   - Update display name
+//   - Upload/change profile picture (JPG/PNG, max 2MB)
+//   - Change password (current + new + confirmation)
+//
+// API endpoints:
+//   - GET /auth/me — current user profile (via AuthContext)
+//   - PUT /auth/profile — update name
+//   - PUT /auth/profile-picture — upload picture (data URL)
+//   - PUT /auth/change-password — change password
+// ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -11,20 +25,30 @@ import { useToast } from '../components/ToastContext';
 const Profile: React.FC = () => {
   const { user, shop, refreshProfile } = useAuth();
   const { showToast } = useToast();
-  const [name, setName] = useState(user?.name || '');
-  const [loading, setLoading] = useState(false);
-  const [pictureLoading, setPictureLoading] = useState(false);
-  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
-  const [passwordLoading, setPasswordLoading] = useState(false);
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-  const [message, setMessage] = useState({ type: '', text: '' });
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [name, setName] = useState(user?.name || '');           // Editable display name
+  const [loading, setLoading] = useState(false);                 // Profile update loading
+  const [pictureLoading, setPictureLoading] = useState(false);   // Picture upload loading
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null); // Avatar blob URL
+  const [passwordLoading, setPasswordLoading] = useState(false); // Password change loading
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false); // Password modal toggle
+  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' }); // Password form
+  const [message, setMessage] = useState({ type: '', text: '' }); // Inline success/error message
+  const fileInputRef = useRef<HTMLInputElement | null>(null);     // Hidden file input ref
+
+  // Sync name field when user data changes (e.g., after refreshProfile)
   useEffect(() => {
     setName(user?.name || '');
   }, [user?.name]);
 
+  // --------------------------------------------------------------
+  // Profile Image Loading
+  // --------------------------------------------------------------
+  // Fetches the profile picture as a blob and creates an object URL.
+  // The `v` query param busts cache when the image changes.
   useEffect(() => {
     let objectUrl: string | null = null;
     const loadProfileImage = async () => {
@@ -52,6 +76,7 @@ const Profile: React.FC = () => {
     };
   }, [user?.profilePictureKey]);
 
+  /** Validates and converts a profile picture file to a data URL payload */
   const fileToPayload = (file: File) => new Promise<{ name: string; dataUrl: string }>((resolve, reject) => {
     if (!['image/jpeg', 'image/png'].includes(file.type)) {
       reject(new Error('Use a JPG or PNG image.'));
@@ -69,6 +94,10 @@ const Profile: React.FC = () => {
 
   const initials = (user?.name || user?.email || 'User').split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
+  // --------------------------------------------------------------
+  // Form Handlers
+  // --------------------------------------------------------------
+  /** Updates the user's display name via API, then refreshes profile */
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.id) return;
@@ -76,7 +105,7 @@ const Profile: React.FC = () => {
     setMessage({ type: '', text: '' });
     try {
       await api.put('/auth/profile', { name });
-      await refreshProfile();
+      await refreshProfile(); // Re-fetch user data to update sidebar/header
       setMessage({ type: 'success', text: 'Profile updated successfully!' });
       showToast({ type: 'success', title: 'Profile updated', message: 'Your account information was saved.' });
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
@@ -87,6 +116,7 @@ const Profile: React.FC = () => {
     } finally { setLoading(false); }
   };
 
+  /** Uploads a new profile picture and refreshes the user profile */
   const handleProfilePicture = async (file?: File) => {
     if (!file) return;
     setPictureLoading(true);
@@ -103,6 +133,10 @@ const Profile: React.FC = () => {
     }
   };
 
+  // --------------------------------------------------------------
+  // Password Change
+  // --------------------------------------------------------------
+  /** Changes the user's password after validating all fields */
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordData.currentPassword || !passwordData.newPassword || !passwordData.confirmPassword) {

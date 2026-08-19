@@ -1,4 +1,16 @@
-// Login — Email/password authentication page
+// ============================================================
+// Login — Email/Password Authentication Page
+// ============================================================
+// Public page for existing users to sign in.
+// Features:
+//   - Email and password form fields with show/hide toggle
+//   - Error display for invalid credentials
+//   - Loading state during authentication
+//   - Redirects to / on successful login
+//   - Link to registration page for new users
+//
+// Calls AuthContext.login() which handles token storage and API call.
+// ============================================================
 
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,15 +20,23 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from '../components/ToastContext';
 
 const Login: React.FC = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const { login } = useAuth();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [email, setEmail] = useState('');              // Email input
+  const [password, setPassword] = useState('');        // Password input
+  const [loading, setLoading] = useState(false);       // Submission loading
+  const [error, setError] = useState('');              // Error message display
+  const [showPassword, setShowPassword] = useState(false); // Password visibility toggle
+  const { login } = useAuth();                         // Auth context login function
+  const { showToast } = useToast();                    // Toast notifications
+  const navigate = useNavigate();                      // React Router navigation
 
+  /**
+   * Handles login form submission.
+   * On success: stores JWT, shows success toast, navigates to dashboard.
+   * On failure: displays error message and shows error toast.
+   */
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);

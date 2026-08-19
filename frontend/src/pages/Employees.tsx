@@ -1,4 +1,18 @@
-// Employees — Staff management with profile, salary, and document uploads (admin only)
+// ============================================================
+// Employees — Staff Management (Admin Only)
+// ============================================================
+// Admin-only page for managing pharmacy employee accounts:
+//   - Employee cards with name, email, salary, and status
+//   - Add/Edit/Delete employee accounts
+//   - Profile picture upload (JPG/PNG, max 2MB)
+//   - NID document upload (JPG/PNG/PDF, max 5MB)
+//   - Employee detail modal with document preview/download
+//   - Search by name, email, ID, role, or status
+//   - Status filter (All, Active, Inactive)
+//
+// Non-admin users see an "Access Restricted" page.
+// File uploads are converted to data URLs and sent as JSON payloads.
+// ============================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -42,6 +56,10 @@ const emptyForm: EmployeeFormData = {
   nidNumber: '',
 };
 
+/**
+ * Converts a File to a data URL payload for JSON-based upload.
+ * Validates file type and size before reading.
+ */
 const fileToPayload = (file: File, maxSize: number, allowed: string[]) => new Promise<UploadPayload>((resolve, reject) => {
   if (!allowed.includes(file.type)) {
     reject(new Error('Unsupported file type.'));
@@ -57,8 +75,10 @@ const fileToPayload = (file: File, maxSize: number, allowed: string[]) => new Pr
   reader.readAsDataURL(file);
 });
 
+/** Extracts up to 2 initials from a name for avatar display */
 const initialsFor = (name: string) => name.split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
+/** Builds a URL path with optional query parameters (filters out undefined values) */
 const withQuery = (path: string, params: Record<string, string | undefined>) => {
   const entries = Object.entries(params).filter(([, value]) => value);
   if (entries.length === 0) return path;
@@ -66,6 +86,10 @@ const withQuery = (path: string, params: Record<string, string | undefined>) => 
   return `${path}${separator}${entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value || '')}`).join('&')}`;
 };
 
+/**
+ * Fetches a binary file (profile picture or NID document) from the API
+ * and returns a blob object URL for display in the browser.
+ */
 const fetchSecureBlobUrl = async (path: string) => {
   const token = getToken();
   const response = await fetch(`${API_BASE}${path}`, {
@@ -79,20 +103,28 @@ const fetchSecureBlobUrl = async (path: string) => {
 const Employees: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [viewEmployee, setViewEmployee] = useState<Employee | null>(null);
-  const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [pageLoading, setPageLoading] = useState(true);
-  const [formData, setFormData] = useState<EmployeeFormData>(emptyForm);
-  const [viewProfileUrl, setViewProfileUrl] = useState<string | null>(null);
-  const [viewDocumentUrl, setViewDocumentUrl] = useState<string | null>(null);
+
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [employees, setEmployees] = useState<Employee[]>([]);          // All employees from API
+  const [searchTerm, setSearchTerm] = useState('');                    // Search filter
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all'); // Status filter
+  const [isModalOpen, setIsModalOpen] = useState(false);              // Add/Edit modal
+  const [viewEmployee, setViewEmployee] = useState<Employee | null>(null); // View detail modal
+  const [editingEmp, setEditingEmp] = useState<Employee | null>(null); // Employee being edited
+  const [loading, setLoading] = useState(false);                       // Form submission loading
+  const [detailLoading, setDetailLoading] = useState(false);           // Detail fetch loading
+  const [pageLoading, setPageLoading] = useState(true);                // Initial page load
+  const [formData, setFormData] = useState<EmployeeFormData>(emptyForm); // Form data for add/edit
+  const [viewProfileUrl, setViewProfileUrl] = useState<string | null>(null); // Profile picture blob URL
+  const [viewDocumentUrl, setViewDocumentUrl] = useState<string | null>(null); // NID document blob URL
   const isAdminUser = user?.role === 'admin';
 
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
+  /** Fetches all employees for the current shop (admin only) */
   const fetchEmployees = async () => {
     try {
       const data = await api.get<Employee[]>('/employees');
@@ -106,11 +138,16 @@ const Employees: React.FC = () => {
 
   useEffect(() => { if (isAdminUser) fetchEmployees(); }, [isAdminUser]);
 
+  // Cleanup blob URLs when component unmounts to prevent memory leaks
   useEffect(() => () => {
     if (viewProfileUrl) URL.revokeObjectURL(viewProfileUrl);
     if (viewDocumentUrl) URL.revokeObjectURL(viewDocumentUrl);
   }, [viewProfileUrl, viewDocumentUrl]);
 
+  // --------------------------------------------------------------
+  // Filtering
+  // --------------------------------------------------------------
+  // Memoized employee list filtered by search term and status.
   const filteredEmployees = useMemo(() => employees.filter((employee) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = employee.name.toLowerCase().includes(term) ||
@@ -122,6 +159,7 @@ const Employees: React.FC = () => {
     return matchesSearch && matchesStatus;
   }), [employees, searchTerm, statusFilter]);
 
+  // Total monthly payroll for all employees
   const totalSalary = employees.reduce((sum, employee) => sum + (employee.salary || 0), 0);
 
   const openCreate = () => {
@@ -130,6 +168,7 @@ const Employees: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  /** Opens edit modal with pre-filled form data from employee detail */
   const openEdit = async (employee: Employee) => {
     setDetailLoading(true);
     try {
@@ -138,7 +177,7 @@ const Employees: React.FC = () => {
       setFormData({
         name: detail.name,
         email: detail.email,
-        password: '',
+        password: '', // Password is not pre-filled for security
         phone: detail.phone || '',
         address: detail.address || '',
         status: detail.status || 'active',
@@ -153,6 +192,7 @@ const Employees: React.FC = () => {
     }
   };
 
+  /** Opens read-only detail modal with profile picture and NID document preview */
   const openView = async (employee: Employee) => {
     setDetailLoading(true);
     setViewProfileUrl(null);
@@ -189,6 +229,10 @@ const Employees: React.FC = () => {
     setViewEmployee(null);
   };
 
+  // --------------------------------------------------------------
+  // File Upload Handlers
+  // --------------------------------------------------------------
+  /** Validates and stores profile picture (JPG/PNG, max 2MB) as data URL */
   const handleProfilePicture = async (file?: File) => {
     if (!file) return;
     try {
@@ -200,6 +244,7 @@ const Employees: React.FC = () => {
     }
   };
 
+  /** Validates and stores NID document (JPG/PNG/PDF, max 5MB) as data URL */
   const handleNidDocument = async (file?: File) => {
     if (!file) return;
     try {
@@ -211,6 +256,10 @@ const Employees: React.FC = () => {
     }
   };
 
+  // --------------------------------------------------------------
+  // Form Validation
+  // --------------------------------------------------------------
+  /** Validates employee form fields before submission */
   const validateForm = () => {
     if (!formData.name.trim() || !formData.email.trim() || (!editingEmp && !formData.password.trim())) {
       showToast({ type: 'error', title: 'Missing employee details', message: 'Name, email, and password are required.' });

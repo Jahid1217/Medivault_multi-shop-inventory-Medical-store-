@@ -1,5 +1,14 @@
-// LoadingScreen — Shown during initial data fetches and page transitions
-// Supports two modes: full-screen (default) and compact (inline, for page-level loading)
+// ============================================================
+// LoadingScreen — Full-Spinner Loading Indicator
+// ============================================================
+// Shown during initial data fetches and page transitions.
+// Supports two modes:
+//   - Full-screen (default): covers entire viewport, used during auth check
+//   - Compact (inline): fits within the page layout, used during data fetches
+//
+// Used by: App.tsx (auth loading), POS, Inventory, Sales, Customers,
+//          Employees, AuditLogs, Deliveries, Dashboard
+// ============================================================
 
 import React from 'react';
 import { Loader2, Package } from 'lucide-react';

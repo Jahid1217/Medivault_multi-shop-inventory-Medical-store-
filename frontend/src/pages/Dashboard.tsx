@@ -1,4 +1,18 @@
-// Dashboard — Home page with stats overview, charts, alerts, and recent activity
+// ============================================================
+// Dashboard — Home Page with Stats Overview
+// ============================================================
+// The default landing page after login. Provides a high-level
+// summary of the pharmacy's operations:
+//   - Stat cards: inventory count, low stock, expiring, deliveries, etc.
+//   - Inventory alerts: medicines needing restock or expiry action
+//   - Upcoming deliveries: next scheduled customer deliveries
+//   - Delivery stock problems: deliveries with insufficient stock
+//   - Sales performance chart: bar chart of last 7 transactions
+//   - Stock distribution: top 5 medicines by quantity
+//   - Recent transactions table
+//
+// Data is fetched from GET /dashboard/stats on mount.
+// ============================================================
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -21,10 +35,18 @@ import { useToast } from '../components/ToastContext';
 const Dashboard: React.FC = () => {
   const { shop } = useAuth();
   const { showToast } = useToast();
+
+  // Dashboard data from the API (stats, recent sales, alerts, etc.)
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
+  // Fetches all dashboard data in a single API call on mount.
+  // The response contains stats, recent sales, top medicines,
+  // inventory alerts, upcoming deliveries, and delivery stock problems.
   useEffect(() => {
     api.get<DashboardData>('/dashboard/stats')
       .then(setData)
@@ -32,6 +54,7 @@ const Dashboard: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  // Fallback values while data is loading or on error
   const stats = data?.stats || {
     totalMedicines: 0, lowStock: 0, expired: 0, expiringSoon: 0,
     outOfStock: 0, todayDeliveries: 0, upcomingDeliveries: 0, overdueDeliveries: 0,
@@ -39,6 +62,7 @@ const Dashboard: React.FC = () => {
     monthlySales: 0, monthlyProfit: 0, totalPurchaseCost: 0, totalLifetimePurchase: 0
   };
 
+  // Transform recent sales into chart-friendly format (last 7, oldest first)
   const chartData = (data?.recentSales || []).slice(0, 7).reverse().map(sale => ({
     date: format(new Date(sale.createdAt), 'MMM dd'),
     amount: sale.total
@@ -248,6 +272,12 @@ const Dashboard: React.FC = () => {
   );
 };
 
+// --------------------------------------------------------------
+// StatCard — Displays a single stat with icon, value, and description.
+// Used in the dashboard grid to show inventory counts, delivery stats, etc.
+// The `alert` prop adds a red border ring for critical values.
+// The `onClick` prop makes the card clickable (navigates to relevant page).
+// --------------------------------------------------------------
 interface StatCardProps {
   title: string; value: string | number; icon: any; color: 'blue' | 'green' | 'orange' | 'red';
   alert?: boolean; description?: string; delay?: number; onClick?: () => void;
@@ -295,6 +325,11 @@ const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, al
   );
 };
 
+// --------------------------------------------------------------
+// AlertPanel — Displays a list of alerts (inventory issues, deliveries, etc.)
+// Used three times on the dashboard: inventory alerts, upcoming deliveries,
+// and delivery stock problems. Each item is clickable to navigate.
+// --------------------------------------------------------------
 interface AlertPanelProps {
   title: string;
   description: string;

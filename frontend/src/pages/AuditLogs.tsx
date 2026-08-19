@@ -1,4 +1,15 @@
-// Audit Logs — System activity trail with date and action filtering (admin only)
+// ============================================================
+// Audit Logs — System Activity Trail (Admin Only)
+// ============================================================
+// Displays an immutable log of all administrative actions:
+//   - Summary cards: total records, system health, last activity
+//   - Search by user name, action type, or details
+//   - Color-coded action types (DELETE=red, UPDATE=orange, CREATE=blue)
+//   - Timestamped entries with user attribution
+//
+// Data is fetched from GET /audit-logs on mount.
+// Non-admin users see an "Access Restricted" page.
+// ============================================================
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -14,10 +25,18 @@ import { useToast } from '../components/ToastContext';
 const AuditLogs: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
 
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [logs, setLogs] = useState<AuditLog[]>([]);   // All audit log entries
+  const [loading, setLoading] = useState(true);       // Loading state
+  const [searchTerm, setSearchTerm] = useState('');   // Search filter
+
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
+  // Only fetches audit logs for admin users.
   useEffect(() => {
     if (user?.role !== 'admin') return;
     api.get<AuditLog[]>('/audit-logs')
@@ -38,6 +57,7 @@ const AuditLogs: React.FC = () => {
     );
   }
 
+  // Filter logs by user name, action type, or details text
   const filteredLogs = logs.filter(log => log.userName.toLowerCase().includes(searchTerm.toLowerCase()) || log.action.toLowerCase().includes(searchTerm.toLowerCase()) || log.details?.toLowerCase().includes(searchTerm.toLowerCase()));
 
   if (loading) {

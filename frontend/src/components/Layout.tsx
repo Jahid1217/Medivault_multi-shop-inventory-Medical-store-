@@ -1,3 +1,15 @@
+// ============================================================
+// Layout — Main App Shell (Sidebar + Header + Content)
+// ============================================================
+// Wraps all authenticated pages via React Router's <Outlet />.
+// Provides:
+//   - Left sidebar navigation (hidden on mobile, shown on md+)
+//   - Top header with page title, notifications bell, and user avatar
+//   - Mobile bottom navigation bar (4 quick-access items)
+//   - Notification panel with unread count, mark-read, and auto-refresh
+//   - Animated page transitions via framer-motion
+// ============================================================
+
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { 
@@ -29,20 +41,30 @@ const Layout: React.FC = () => {
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const mainScrollRef = useRef<HTMLElement | null>(null);
 
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // Mobile sidebar toggle
+  const [scrolled, setScrolled] = useState(false);                 // Header background blur on scroll
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null); // User's avatar URL
+  const [notificationsOpen, setNotificationsOpen] = useState(false); // Notification dropdown toggle
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);  // All notifications
+  const [unreadCount, setUnreadCount] = useState(0);               // Badge count for unread
+  const [notificationsLoading, setNotificationsLoading] = useState(false); // Loading state for panel
+  const mainScrollRef = useRef<HTMLElement | null>(null);           // Ref for scroll-based header effect
+
+  /** Clears auth state and redirects to login page */
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
+  /**
+   * Sidebar navigation items — defines all available routes.
+   * Items with `adminOnly: true` are hidden from non-admin users.
+   * Active item is highlighted with a blue background and animation.
+   */
   const navItems = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'Inventory', path: '/inventory', icon: Package },
@@ -65,6 +87,12 @@ const Layout: React.FC = () => {
     .slice(0, 2)
     .toUpperCase() || 'U';
 
+  // --------------------------------------------------------------
+  // Profile Image Loading
+  // --------------------------------------------------------------
+  // Fetches the user's profile picture as a blob and creates an object URL.
+  // The `v` query param uses the profilePictureKey to bust browser cache.
+  // Object URL is revoked on cleanup to prevent memory leaks.
   useEffect(() => {
     let objectUrl: string | null = null;
     const loadProfileImage = async () => {
@@ -92,6 +120,11 @@ const Layout: React.FC = () => {
     };
   }, [user?.profilePictureKey]);
 
+  // --------------------------------------------------------------
+  // Notifications
+  // --------------------------------------------------------------
+  // Fetches notifications from the API. The `quiet` flag suppresses
+  // error toasts and loading spinners during background polling.
   const fetchNotifications = async (quiet = false) => {
     if (!user?.id) return;
     if (!quiet) setNotificationsLoading(true);
@@ -108,12 +141,18 @@ const Layout: React.FC = () => {
     }
   };
 
+  // Poll notifications every 60 seconds for real-time updates.
+  // Initial fetch is quiet (no loading spinners or error toasts).
   useEffect(() => {
     fetchNotifications(true);
     const timer = window.setInterval(() => fetchNotifications(true), 60000);
     return () => window.clearInterval(timer);
   }, [user?.id]);
 
+  /**
+   * Marks a single notification as read and navigates to its link.
+   * Decrements unread count only if it was previously unread.
+   */
   const markRead = async (notification: AppNotification) => {
     try {
       await api.put(`/notifications/${notification.id}/read`);
@@ -128,6 +167,7 @@ const Layout: React.FC = () => {
     }
   };
 
+  /** Marks all notifications as read in a single API call */
   const markAllRead = async () => {
     try {
       await api.put('/notifications/read-all');
@@ -138,6 +178,7 @@ const Layout: React.FC = () => {
     }
   };
 
+  /** Converts an ISO date string to a human-readable relative time (e.g., "5 min ago") */
   const relativeTime = (value: string) => {
     const diff = Date.now() - new Date(value).getTime();
     const minutes = Math.max(0, Math.round(diff / 60000));
@@ -148,6 +189,10 @@ const Layout: React.FC = () => {
     return `${Math.round(hours / 24)} day ago`;
   };
 
+  /**
+   * Avatar component — shows profile image if available, otherwise user initials.
+   * Used in sidebar and header with 'sm' or 'md' size variants.
+   */
   const Avatar = ({ size = 'md' }: { size?: 'sm' | 'md' }) => (
     <div className={cn(
       'shrink-0 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center text-white font-black shadow-inner overflow-hidden',
@@ -157,7 +202,9 @@ const Layout: React.FC = () => {
     </div>
   );
 
+  // Filter nav items based on user role — admin-only items are hidden for employees
   const filteredNavItems = navItems.filter(item => !item.adminOnly || user?.role === 'admin');
+  // Determine which nav item matches the current URL for active styling
   const activeItem = navItems.find(item => item.path === location.pathname) || navItems[0];
 
   const mobileNavItems = [

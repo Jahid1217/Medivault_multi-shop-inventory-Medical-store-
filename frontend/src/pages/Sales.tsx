@@ -1,4 +1,16 @@
-// Sales History — Browse past transactions with date filtering and revenue stats
+// ============================================================
+// Sales History — Transaction Analytics & Revenue Tracking
+// ============================================================
+// Displays all completed sales transactions with:
+//   - Summary cards: total transactions, revenue, and profit
+//   - Search by order ID, customer name, or employee name
+//   - Date range filtering: All Time, Today, This Week, This Month
+//   - Employee filter (admin only) to view sales by specific staff
+//   - Responsive desktop table and mobile card layouts
+//
+// Data is fetched from GET /sales on mount.
+// Revenue and profit are calculated client-side from filtered results.
+// ============================================================
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
@@ -23,14 +35,22 @@ import { useToast } from '../components/ToastContext';
 const Sales: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [dateFilter, setDateFilter] = useState('all');
-  const [employeeFilter, setEmployeeFilter] = useState('all');
+
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [sales, setSales] = useState<Sale[]>([]);            // All sales from the API
+  const [loading, setLoading] = useState(true);               // Loading state for initial fetch
+  const [searchTerm, setSearchTerm] = useState('');           // Search filter (order ID, customer, employee)
+  const [dateFilter, setDateFilter] = useState('all');        // Date range filter
+  const [employeeFilter, setEmployeeFilter] = useState('all'); // Employee filter (admin only)
 
   const isAdmin = user?.role === 'admin';
 
+  // --------------------------------------------------------------
+  // Data Fetching
+  // --------------------------------------------------------------
+  // Fetches all sales for the current shop from the API on mount.
   useEffect(() => {
     api.get<Sale[]>('/sales')
       .then(setSales)
@@ -38,6 +58,11 @@ const Sales: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  // --------------------------------------------------------------
+  // Filtering
+  // --------------------------------------------------------------
+  // Applies search, employee, and date range filters to the sales list.
+  // Uses date-fns helpers for interval-based date comparisons.
   const filteredSales = sales.filter(sale => {
     const matchesSearch = sale.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          sale.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -61,9 +86,11 @@ const Sales: React.FC = () => {
     return matchesSearch;
   });
 
+  // Revenue and profit calculated from filtered sales (not all sales)
   const totalRevenue = filteredSales.reduce((sum, s) => sum + s.total, 0);
   const totalProfit = filteredSales.reduce((sum, s) => sum + s.profit, 0);
 
+  // Extract unique employees from sales for the employee filter dropdown (admin only)
   const employees = Array.from(new Set(sales.map(s => JSON.stringify({ id: s.employeeId, name: s.employeeName }))))
     .map((s: string) => JSON.parse(s) as { id: string, name: string })
     .filter(e => e.id && e.name);

@@ -1,4 +1,22 @@
-// Register — New shop and admin account creation page
+// ============================================================
+// Register — New Shop & Admin Account Creation
+// ============================================================
+// Public page for new pharmacy owners to create an account.
+// Creates both a new shop and an admin user in one request.
+//
+// Form fields:
+//   - Full Name (required) — admin's display name
+//   - Pharmacy Name (required) — name of the new shop
+//   - Email Address (required) — login credential
+//   - Password (required, min 6 chars) — login credential
+//
+// On success:
+//   - Stores JWT token from response
+//   - Shows success toast
+//   - Reloads page to initialize full app state
+//
+// API: POST /auth/register { name, email, password, shopName }
+// ============================================================
 
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,16 +26,24 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from '../components/ToastContext';
 
 const Register: React.FC = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [shopName, setShopName] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const { showToast } = useToast();
-  const navigate = useNavigate();
+  // --------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------
+  const [email, setEmail] = useState('');              // Email input
+  const [password, setPassword] = useState('');        // Password input
+  const [name, setName] = useState('');                // Full name input
+  const [shopName, setShopName] = useState('');        // Pharmacy name input
+  const [loading, setLoading] = useState(false);       // Submission loading
+  const [error, setError] = useState('');              // Error message display
+  const [showPassword, setShowPassword] = useState(false); // Password visibility toggle
+  const { showToast } = useToast();                    // Toast notifications
+  const navigate = useNavigate();                      // React Router navigation
 
+  /**
+   * Handles registration form submission.
+   * Creates a new shop + admin account, stores JWT, then reloads.
+   * The page reload is needed to initialize the full app state (shop data, etc.).
+   */
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
