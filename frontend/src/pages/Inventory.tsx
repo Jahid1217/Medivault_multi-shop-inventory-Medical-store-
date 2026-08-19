@@ -250,7 +250,7 @@ const Inventory: React.FC = () => {
       ['category', 'Category is required.'],
       ['strength', 'Strength is required.'],
       ['dosageForm', 'Dosage form is required.'],
-      ['batchLotNumber', 'Batch / lot number is required.'],
+      // ['batchLotNumber', 'Batch / lot number is required.'],
       ['supplier', 'Supplier is required.'],
       ['purchaseDate', 'Purchase date is required.'],
       ['purchasePrice', 'Purchase price is required.'],
@@ -258,7 +258,7 @@ const Inventory: React.FC = () => {
       ['quantity', 'Quantity is required.'],
       ['unitPackSize', 'Unit / pack size is required.'],
       ['expiryDate', 'Expiry date is required.'],
-      ['reorderLevel', 'Reorder level is required.'],
+      // ['reorderLevel', 'Reorder level is required.'],
     ];
 
     required.forEach(([field, message]) => {
@@ -626,7 +626,7 @@ const Inventory: React.FC = () => {
                     </select>
                     {formErrors.dosageForm && <p id="medicine-dosageForm-error" className="text-xs font-bold text-rose-600 ml-1">{formErrors.dosageForm}</p>}
                   </div>
-                  {renderField('batchLotNumber', 'Batch / Lot Number', { required: true, placeholder: 'e.g. LOT-2026-08' })}
+                  {renderField('batchLotNumber', 'Batch / Lot Number', { placeholder: 'e.g. LOT-2026-08' })}
                   <div className="space-y-1.5">
                     <label htmlFor="medicine-barcode" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Barcode / SKU</label>
                     <div className="flex gap-3">
@@ -644,7 +644,7 @@ const Inventory: React.FC = () => {
                   {renderField('quantity', 'Quantity', { required: true, type: 'number', min: '0', step: '1', placeholder: '0' })}
                   {renderField('unitPackSize', 'Unit / Pack Size', { required: true, placeholder: 'e.g. strips, bottles, box of 20' })}
                   {renderField('expiryDate', 'Expiry Date', { required: true, type: 'date', min: today() })}
-                  {renderField('reorderLevel', 'Reorder Level', { required: true, type: 'number', min: '0', step: '1', placeholder: '10' })}
+                  {renderField('reorderLevel', 'Reorder Level', { type: 'number', min: '0', step: '1', placeholder: '10' })}
                   {renderField('storageLocation', 'Storage Location', { placeholder: 'e.g. Shelf A-3, fridge' })}
                   {renderField('notes', 'Notes', { placeholder: 'Storage guidance, supplier notes, or handling instructions...', textarea: true })}
                 </div>
