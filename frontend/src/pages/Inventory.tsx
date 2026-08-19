@@ -5,7 +5,7 @@ import { API_BASE, api, getToken } from '../lib/apiClient';
 import { MasterMedicine, Medicine } from '../types';
 import {
   Plus, Search, Edit2, Trash2, AlertCircle, Download, Package,
-  Scan, X, Barcode, Loader2, ArrowUpRight, AlertTriangle, Upload
+  Scan, X, Barcode, Loader2, ArrowUpRight, AlertTriangle, Upload, Eye
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import { format, isBefore, addDays } from 'date-fns';
@@ -117,6 +117,7 @@ const Inventory: React.FC = () => {
   const [masterSearchLoading, setMasterSearchLoading] = useState(false);
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [csvImporting, setCsvImporting] = useState(false);
+  const [viewingMed, setViewingMed] = useState<Medicine | null>(null);
 
   useEffect(() => {
     if (location.state?.tab) setActiveTab(location.state.tab);
@@ -502,13 +503,12 @@ const Inventory: React.FC = () => {
                         : isLow ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Low Stock</span>
                         : <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-green-50 text-green-600 rounded-xl uppercase tracking-wider border border-green-100"><div className="w-1.5 h-1.5 bg-green-600 rounded-full animate-pulse" /> In Stock</span>}
                       </td>
-                      <td className="px-8 py-6 text-right">
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                      <td className="px-8 py-6 text-right">                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                          <button onClick={() => setViewingMed(med)} className="p-2.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all border border-transparent hover:border-blue-100" title="Show Details"><Eye size={18} /></button>
                           {isAdmin && (<>
                             <button onClick={() => openEditModal(med)} className="p-2.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all border border-transparent hover:border-blue-100" title="Edit"><Edit2 size={18} /></button>
                             <button onClick={() => handleDelete(med.id)} className="p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all border border-transparent hover:border-red-100" title="Delete"><Trash2 size={18} /></button>
-                          </>)}
-                        </div>
+                          </>)}</div>
                       </td>
                     </motion.tr>
                   );
@@ -544,12 +544,12 @@ const Inventory: React.FC = () => {
                     <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Expiry Date</p><p className={cn('text-xs font-bold', isExpired ? 'text-red-600' : isExpiringSoon ? 'text-orange-600' : 'text-gray-700')}>{format(new Date(med.expiryDate), 'MMM dd, yyyy')}</p></div>
                     <div><p className="text-[8px] text-gray-400 font-bold uppercase tracking-widest mb-1">Batch</p><p className="text-xs font-black text-gray-900 truncate">{med.batchLotNumber || 'N/A'}</p></div>
                   </div>
-                  {isAdmin && (
-                    <div className="flex items-center gap-2 pt-2">
-                      <button onClick={() => openEditModal(med)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all flex items-center justify-center gap-2"><Edit2 size={14} /> Edit</button>
-                      <button onClick={() => handleDelete(med.id)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-50 hover:text-red-600 transition-all flex items-center justify-center gap-2"><Trash2 size={14} /> Delete</button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 pt-2">
+                      <button onClick={() => setViewingMed(med)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all flex items-center justify-center gap-2"><Eye size={14} /> Show</button>
+                      {isAdmin && (<>
+                        <button onClick={() => openEditModal(med)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all flex items-center justify-center gap-2"><Edit2 size={14} /> Edit</button>
+                        <button onClick={() => handleDelete(med.id)} className="flex-1 py-2.5 bg-gray-50 text-gray-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-50 hover:text-red-600 transition-all flex items-center justify-center gap-2"><Trash2 size={14} /> Delete</button>
+                      </>)}</div>
                 </motion.div>
               );
             })}
@@ -661,6 +661,108 @@ const Inventory: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {viewingMed && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setViewingMed(null)} className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative z-10 bg-white rounded-[2rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-white max-h-[92vh] flex flex-col">
+              <div className="px-6 md:px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 border border-blue-100"><Package size={24} /></div>
+                  <div>
+                    <h3 className="text-xl font-black text-gray-900 tracking-tight">{viewingMed.name}</h3>
+                    <p className="text-xs text-gray-500 font-medium">{viewingMed.genericName || 'No generic name'}{viewingMed.strength ? ` • ${viewingMed.strength}` : ''}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setViewingMed(null)} className="w-10 h-10 flex items-center justify-center bg-white border border-gray-100 rounded-2xl text-gray-400 hover:text-gray-600 hover:shadow-md transition-all focus:outline-none focus:ring-4 focus:ring-blue-500/10"><X size={20} /></button>
+              </div>
+              <div className="p-6 md:p-8 space-y-6 overflow-y-auto">
+                {/* Status badge */}
+                <div>
+                  {viewingMed.status === 'expired' ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-red-50 text-red-600 rounded-xl uppercase tracking-wider border border-red-100"><AlertCircle size={12} /> Expired</span>
+                  : viewingMed.status === 'out_of_stock' ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-red-50 text-red-600 rounded-xl uppercase tracking-wider border border-red-100"><AlertCircle size={12} /> Out of Stock</span>
+                  : viewingMed.status === 'expiring_soon' ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Expiring Soon</span>
+                  : viewingMed.status === 'low_stock' ? <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-orange-50 text-orange-600 rounded-xl uppercase tracking-wider border border-orange-100"><AlertCircle size={12} /> Low Stock</span>
+                  : <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold bg-green-50 text-green-600 rounded-xl uppercase tracking-wider border border-green-100"><div className="w-1.5 h-1.5 bg-green-600 rounded-full" /> In Stock</span>}
+                </div>
+
+                {/* Detail grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  {(
+                    [
+                      ['Medicine Name', viewingMed.name],
+                      ['Category', viewingMed.category || '—'],
+                      ['Generic Name', viewingMed.genericName || '—'],
+                      ['Strength', viewingMed.strength || '—'],
+                      ['Dosage Form', viewingMed.dosageForm || '—'],
+                      ['Brand / Manufacturer', viewingMed.brandManufacturer || '—'],
+                      ['Batch / Lot Number', viewingMed.batchLotNumber || '—'],
+                      ['Barcode / SKU', viewingMed.barcode || '—'],
+                      ['Supplier', viewingMed.supplier || '—'],
+                      ['Unit / Pack Size', viewingMed.unitPackSize || '—'],
+                    ] as [string, string][]
+                  ).map(([label, value]) => (
+                    <div key={label} className="space-y-1">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{label}</p>
+                      <p className="text-sm font-black text-gray-900">{value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Numeric / date details */}
+                <div className="border-t border-gray-100 pt-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-5">
+                    <div className="bg-blue-50/50 rounded-2xl p-4 space-y-1">
+                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Stock Quantity</p>
+                      <p className="text-lg font-black text-blue-600">{viewingMed.quantity}</p>
+                    </div>
+                    <div className="bg-blue-50/50 rounded-2xl p-4 space-y-1">
+                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Reorder Level</p>
+                      <p className="text-lg font-black text-gray-900">{viewingMed.reorderLevel ?? 0}</p>
+                    </div>
+                    <div className="bg-blue-50/50 rounded-2xl p-4 space-y-1">
+                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Selling Price</p>
+                      <p className="text-lg font-black text-green-600">{formatCurrency(viewingMed.sellingPrice)}</p>
+                    </div>
+                    <div className="bg-blue-50/50 rounded-2xl p-4 space-y-1">
+                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Purchase Price</p>
+                      <p className="text-lg font-black text-gray-900">{formatCurrency(viewingMed.purchasePrice)}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dates and location */}
+                <div className="border-t border-gray-100 pt-5 grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Purchase Date</p>
+                    <p className="text-sm font-black text-gray-900">{viewingMed.purchaseDate ? format(new Date(viewingMed.purchaseDate), 'MMM dd, yyyy') : '—'}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Expiry Date</p>
+                    <p className={cn('text-sm font-black', viewingMed.status === 'expired' ? 'text-red-600' : viewingMed.status === 'expiring_soon' ? 'text-orange-600' : 'text-gray-900')}>{format(new Date(viewingMed.expiryDate), 'MMM dd, yyyy')}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Storage Location</p>
+                    <p className="text-sm font-black text-gray-900">{viewingMed.storageLocation || '—'}</p>
+                  </div>
+                </div>
+
+                {/* Notes */}
+                {viewingMed.notes && (
+                  <div className="border-t border-gray-100 pt-5 space-y-2">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Notes</p>
+                    <p className="text-sm text-gray-700 font-medium whitespace-pre-wrap bg-gray-50 rounded-2xl p-4">{viewingMed.notes}</p>
+                  </div>
+                )}
+              </div>
+              <div className="px-6 md:px-8 py-4 border-t border-gray-50 flex justify-end bg-gray-50/30">
+                <button type="button" onClick={() => setViewingMed(null)} className="px-6 py-3 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-white rounded-2xl transition-colors">Close</button>
+              </div>
             </motion.div>
           </div>
         )}

@@ -4,7 +4,7 @@ import { api } from '../lib/apiClient';
 import { Medicine, SaleItem, Customer } from '../types';
 import { 
   Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, CheckCircle,
-  Loader2, Package, X, Scan, Phone, CreditCard, Receipt
+  Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import jsPDF from 'jspdf';
@@ -31,6 +31,9 @@ const POS: React.FC = () => {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'row'>(() => {
+    try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
+  });
   const receiptRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = async () => {
@@ -149,22 +152,52 @@ const POS: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1 group"><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={20} /><input type="text" placeholder="Search medicine or scan barcode..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-100 rounded-[1.25rem] focus:ring-2 focus:ring-blue-600 outline-none transition-all text-gray-900 placeholder-gray-400 font-medium shadow-sm" autoFocus /></div>
             <button onClick={() => setIsScannerOpen(true)} className="px-6 py-3.5 bg-white border border-gray-100 text-gray-600 rounded-[1.25rem] hover:bg-gray-50 transition-all flex items-center justify-center gap-3 font-bold shadow-sm active:scale-95"><Scan size={20} className="text-blue-600" /><span>Scan Barcode</span></button>
+            <div className="flex items-center bg-white border border-gray-100 rounded-[1.25rem] shadow-sm overflow-hidden">
+              <button onClick={() => { setViewMode('grid'); try { localStorage.setItem('pos-view-mode', 'grid'); } catch {} }} className={cn('p-3.5 transition-all', viewMode === 'grid' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50')} title="Grid View"><LayoutGrid size={20} /></button>
+              <button onClick={() => { setViewMode('row'); try { localStorage.setItem('pos-view-mode', 'row'); } catch {} }} className={cn('p-3.5 transition-all', viewMode === 'row' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50')} title="Row View"><List size={20} /></button>
+            </div>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-6 scrollbar-hide">
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-            <AnimatePresence mode="popLayout">
-              {filteredMedicines.map((med) => (
-                <motion.button layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} key={med.id} onClick={() => addToCart(med)} className="flex flex-col text-left p-4 rounded-[2rem] bg-white border border-gray-100 hover:border-blue-600 hover:shadow-xl hover:shadow-blue-100 transition-all group relative overflow-hidden active:scale-[0.98]">
-                  <div className="w-full aspect-square bg-blue-50/50 rounded-2xl mb-4 flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300"><Package size={32} strokeWidth={1.5} /></div>
-                  <div className="space-y-1"><h4 className="text-sm font-black text-gray-900 truncate tracking-tight">{med.name}</h4><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest truncate">{med.genericName || 'Generic'}</p></div>
-                  <div className="mt-4 flex items-center justify-between"><span className="text-sm font-black text-blue-600">{formatCurrency(med.sellingPrice)}</span><span className={cn("text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter", med.quantity < 10 ? "bg-orange-50 text-orange-600 border border-orange-100" : "bg-gray-50 text-gray-400 border border-gray-100")}>{med.quantity} left</span></div>
-                  <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"><div className="w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-200"><Plus size={18} /></div></div>
-                </motion.button>
-              ))}
-            </AnimatePresence>
-            {filteredMedicines.length === 0 && (<div className="col-span-full py-20 text-center"><div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center text-gray-200 mx-auto mb-4"><Package size={40} /></div><p className="text-sm text-gray-400 font-bold uppercase tracking-widest">No medicines available</p></div>)}
-          </div>
+          {viewMode === 'grid' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
+              <AnimatePresence mode="popLayout">
+                {filteredMedicines.map((med) => (
+                  <motion.button layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} key={med.id} onClick={() => addToCart(med)} className="flex flex-col text-left p-4 rounded-[2rem] bg-white border border-gray-100 hover:border-blue-600 hover:shadow-xl hover:shadow-blue-100 transition-all group relative overflow-hidden active:scale-[0.98]">
+                    <div className="w-full aspect-square bg-blue-50/50 rounded-2xl mb-4 flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300"><Package size={32} strokeWidth={1.5} /></div>
+                    <div className="space-y-1"><h4 className="text-sm font-black text-gray-900 truncate tracking-tight">{med.name}</h4><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest truncate">{med.genericName || 'Generic'}</p></div>
+                    <div className="mt-4 flex items-center justify-between"><span className="text-sm font-black text-blue-600">{formatCurrency(med.sellingPrice)}</span><span className={cn("text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter", med.quantity < 10 ? "bg-orange-50 text-orange-600 border border-orange-100" : "bg-gray-50 text-gray-400 border border-gray-100")}>{med.quantity} left</span></div>
+                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"><div className="w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-200"><Plus size={18} /></div></div>
+                  </motion.button>
+                ))}
+              </AnimatePresence>
+              {filteredMedicines.length === 0 && (<div className="col-span-full py-20 text-center"><div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center text-gray-200 mx-auto mb-4"><Package size={40} /></div><p className="text-sm text-gray-400 font-bold uppercase tracking-widest">No medicines available</p></div>)}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <AnimatePresence mode="popLayout">
+                {filteredMedicines.map((med) => (
+                  <motion.button layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} key={med.id} onClick={() => addToCart(med)} className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white border border-gray-100 hover:border-blue-600 hover:shadow-lg hover:shadow-blue-100 transition-all group active:scale-[0.99] text-left">
+                    <div className="w-12 h-12 bg-blue-50/50 rounded-xl flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300 shrink-0"><Package size={22} strokeWidth={1.5} /></div>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="text-sm font-black text-gray-900 truncate tracking-tight">{med.name}</h4>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest truncate">{med.genericName || 'Generic'}</p>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-6 shrink-0">
+                      <div className="text-right"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Price</p><p className="text-sm font-black text-blue-600">{formatCurrency(med.sellingPrice)}</p></div>
+                      <div className="text-right"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Stock</p><p className={cn("text-sm font-black", med.quantity < 10 ? 'text-orange-600' : 'text-gray-900')}>{med.quantity}</p></div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="sm:hidden text-sm font-black text-blue-600">{formatCurrency(med.sellingPrice)}</span>
+                      <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter sm:hidden", med.quantity < 10 ? "bg-orange-50 text-orange-600 border border-orange-100" : "bg-gray-50 text-gray-400 border border-gray-100")}>{med.quantity}</span>
+                      <div className="w-9 h-9 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-200 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"><Plus size={18} /></div>
+                    </div>
+                  </motion.button>
+                ))}
+              </AnimatePresence>
+              {filteredMedicines.length === 0 && (<div className="py-20 text-center"><div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center text-gray-200 mx-auto mb-4"><Package size={40} /></div><p className="text-sm text-gray-400 font-bold uppercase tracking-widest">No medicines available</p></div>)}
+            </div>
+          )}
         </div>
       </div>
 
