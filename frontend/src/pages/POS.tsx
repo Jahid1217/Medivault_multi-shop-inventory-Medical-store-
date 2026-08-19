@@ -113,6 +113,31 @@ const POS: React.FC = () => {
     }));
   };
 
+  const setCartQuantity = (medicineId: string, raw: string) => {
+    if (raw === '') {
+      setCart(prev => prev.map(item =>
+        item.medicineId === medicineId ? { ...item, quantity: 0 } : item
+      ));
+      return;
+    }
+    const qty = parseInt(raw, 10);
+    if (!Number.isFinite(qty) || qty < 0) return;
+    setCart(prev => prev.map(item => {
+      if (item.medicineId !== medicineId) return item;
+      const medicine = medicines.find(m => m.id === medicineId);
+      const clamped = medicine ? Math.min(qty, medicine.quantity) : qty;
+      return { ...item, quantity: clamped };
+    }));
+  };
+
+  const commitCartQuantity = (medicineId: string) => {
+    setCart(prev => prev.map(item => {
+      if (item.medicineId !== medicineId) return item;
+      if (item.quantity < 1) return { ...item, quantity: 1 };
+      return item;
+    }));
+  };
+
   const removeFromCart = (medicineId: string) => { setCart(prev => prev.filter(item => item.medicineId !== medicineId)); };
   const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
@@ -212,7 +237,7 @@ const POS: React.FC = () => {
               <motion.div layout initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} key={item.medicineId} className="flex items-center gap-4 p-3 rounded-2xl bg-gray-50/50 border border-transparent hover:border-gray-100 hover:bg-white transition-all group">
                 <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-blue-600 border border-gray-100 group-hover:shadow-md"><Package size={20} /></div>
                 <div className="flex-1 min-w-0"><h5 className="text-sm font-bold text-gray-900 truncate">{item.name}</h5><p className="text-xs text-gray-400 font-medium">{formatCurrency(item.price)} / unit</p></div>
-                <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-gray-100 shadow-sm"><button onClick={() => updateCartQuantity(item.medicineId, -1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Minus size={14} /></button><span className="text-sm font-black w-6 text-center text-gray-900">{item.quantity}</span><button onClick={() => updateCartQuantity(item.medicineId, 1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Plus size={14} /></button></div>
+                <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-gray-100 shadow-sm"><button onClick={() => updateCartQuantity(item.medicineId, -1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Minus size={14} /></button><input type="number" min="1" value={item.quantity || ''} onChange={(e) => setCartQuantity(item.medicineId, e.target.value)} onBlur={() => commitCartQuantity(item.medicineId)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} className="text-sm font-black w-10 text-center text-gray-900 bg-transparent outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" /><button onClick={() => updateCartQuantity(item.medicineId, 1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Plus size={14} /></button></div>
                 <button onClick={() => removeFromCart(item.medicineId)} className="p-2 text-gray-300 hover:text-red-600 transition-colors"><X size={18} /></button>
               </motion.div>
             ))}
