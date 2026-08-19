@@ -24,6 +24,7 @@ export interface UserProfile {
 export interface Medicine {
   id: string;
   shopId: string;
+  masterMedicineId?: string;
   name: string;
   genericName?: string;
   brandManufacturer?: string;
@@ -44,6 +45,16 @@ export interface Medicine {
   notes?: string;
   status?: 'in_stock' | 'low_stock' | 'out_of_stock' | 'expiring_soon' | 'expired';
   createdAt?: string;
+}
+
+export interface MasterMedicine {
+  id: string;
+  brand_name: string;
+  generic_name: string;
+  type?: string;
+  dosage_form?: string;
+  strength?: string;
+  manufacturer?: string;
 }
 
 export interface Employee {

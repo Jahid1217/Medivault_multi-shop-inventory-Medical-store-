@@ -37,10 +37,24 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Master medicine catalog imported from CSV
+CREATE TABLE IF NOT EXISTS medicines_master_data (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  brand_name VARCHAR(255) NOT NULL,
+  type VARCHAR(100),
+  dosage_form VARCHAR(100),
+  generic_name VARCHAR(255) NOT NULL,
+  strength VARCHAR(100),
+  manufacturer VARCHAR(255),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Medicines table
 CREATE TABLE IF NOT EXISTS medicines (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  master_medicine_id UUID REFERENCES medicines_master_data(id) ON DELETE SET NULL,
   name VARCHAR(255) NOT NULL,
   generic_name VARCHAR(255),
   brand_manufacturer VARCHAR(255),
@@ -158,6 +172,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(em
 CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id);
 CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id);
 CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode);
+CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name));
+CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique
+  ON medicines_master_data(LOWER(brand_name), LOWER(generic_name), COALESCE(LOWER(strength), ''), COALESCE(LOWER(manufacturer), ''));
 CREATE INDEX IF NOT EXISTS idx_sales_shop_id ON sales(shop_id);
 CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sales_employee_id ON sales(employee_id);

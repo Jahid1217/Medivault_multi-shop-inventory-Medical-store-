@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { useLocation } from 'react-router-dom';
-import { api } from '../lib/apiClient';
-import { Medicine } from '../types';
+import { API_BASE, api, getToken } from '../lib/apiClient';
+import { MasterMedicine, Medicine } from '../types';
 import {
   Plus, Search, Edit2, Trash2, AlertCircle, Download, Package,
-  Scan, X, Barcode, Loader2, ArrowUpRight, AlertTriangle
+  Scan, X, Barcode, Loader2, ArrowUpRight, AlertTriangle, Upload
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import { format, isBefore, addDays } from 'date-fns';
@@ -17,6 +17,7 @@ import { useToast } from '../components/ToastContext';
 type InventoryTab = 'active' | 'lowStock' | 'expiring' | 'expired' | 'outOfStock';
 
 interface MedicineFormData {
+  masterMedicineId: string;
   name: string;
   genericName: string;
   brandManufacturer: string;
@@ -38,6 +39,7 @@ interface MedicineFormData {
 }
 
 const emptyForm: MedicineFormData = {
+  masterMedicineId: '',
   name: '',
   genericName: '',
   brandManufacturer: '',
@@ -76,6 +78,7 @@ const dosageFormOptions = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', '
 const today = () => new Date().toISOString().slice(0, 10);
 
 const medicineToForm = (medicine: Medicine): MedicineFormData => ({
+  masterMedicineId: medicine.masterMedicineId || '',
   name: medicine.name || '',
   genericName: medicine.genericName || '',
   brandManufacturer: medicine.brandManufacturer || '',
@@ -110,6 +113,10 @@ const Inventory: React.FC = () => {
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [formData, setFormData] = useState<MedicineFormData>(emptyForm);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof MedicineFormData, string>>>({});
+  const [masterResults, setMasterResults] = useState<MasterMedicine[]>([]);
+  const [masterSearchLoading, setMasterSearchLoading] = useState(false);
+  const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
+  const [csvImporting, setCsvImporting] = useState(false);
 
   useEffect(() => {
     if (location.state?.tab) setActiveTab(location.state.tab);
@@ -155,6 +162,62 @@ const Inventory: React.FC = () => {
   const updateField = (field: keyof MedicineFormData, value: string) => {
     setFormData((current) => ({ ...current, [field]: value }));
     setFormErrors((current) => ({ ...current, [field]: undefined }));
+  };
+
+  const updateMedicineName = (value: string) => {
+    setFormData((current) => ({ ...current, name: value, masterMedicineId: '' }));
+    setFormErrors((current) => ({ ...current, name: undefined }));
+    setIsAutocompleteOpen(value.trim().length >= 2);
+  };
+
+  useEffect(() => {
+    const term = formData.name.trim();
+    if (!isModalOpen || formData.masterMedicineId || term.length < 2) {
+      setMasterResults([]);
+      setMasterSearchLoading(false);
+      return;
+    }
+
+    const timeout = window.setTimeout(async () => {
+      setMasterSearchLoading(true);
+      try {
+        const response = await api.post<{ results: MasterMedicine[] }>('/medicines/search', { query: term, limit: 10 });
+        setMasterResults(response.results || []);
+        setIsAutocompleteOpen(true);
+      } catch {
+        setMasterResults([]);
+      } finally {
+        setMasterSearchLoading(false);
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timeout);
+  }, [formData.masterMedicineId, formData.name, isModalOpen]);
+
+  const selectMasterMedicine = (medicine: MasterMedicine) => {
+    setFormData((current) => ({
+      ...current,
+      masterMedicineId: medicine.id,
+      name: medicine.brand_name,
+      genericName: medicine.generic_name || '',
+      brandManufacturer: medicine.manufacturer || '',
+      category: medicine.type || '',
+      dosageForm: medicine.dosage_form || '',
+      strength: medicine.strength || '',
+      supplier: medicine.manufacturer || current.supplier,
+    }));
+    setFormErrors((current) => ({
+      ...current,
+      name: undefined,
+      genericName: undefined,
+      brandManufacturer: undefined,
+      category: undefined,
+      dosageForm: undefined,
+      strength: undefined,
+      supplier: undefined,
+    }));
+    setIsAutocompleteOpen(false);
+    setMasterResults([]);
   };
 
   const openCreateModal = () => {
@@ -274,6 +337,41 @@ const Inventory: React.FC = () => {
     }
   };
 
+  const handleCsvImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      showToast({ type: 'error', title: 'Invalid file', message: 'Please choose a CSV file.' });
+      return;
+    }
+
+    setCsvImporting(true);
+    try {
+      const token = getToken();
+      const response = await fetch(`${API_BASE}/medicines/master/import`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/csv',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: await file.text(),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'CSV import failed.');
+      showToast({
+        type: 'success',
+        title: 'Medicine catalog imported',
+        message: `${data.imported} added, ${data.updated} updated, ${data.skipped} skipped. Search uses ${data.searchBackend}.`,
+      });
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'CSV import failed', message: error.message || 'Please check the CSV format and try again.' });
+    } finally {
+      setCsvImporting(false);
+    }
+  };
+
   const filteredMedicines = medicines.filter(m => {
     const status = m.status || 'in_stock';
     if (activeTab === 'outOfStock' && status !== 'out_of_stock') return false;
@@ -347,6 +445,13 @@ const Inventory: React.FC = () => {
           <p className="text-gray-500 font-medium">Manage your medicines, stock levels, and expiry dates</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {isAdmin && (
+            <label className={cn('flex items-center gap-2 px-5 py-2.5 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-600 hover:bg-gray-50 transition-all shadow-sm active:scale-[0.98] cursor-pointer', csvImporting && 'opacity-60 pointer-events-none')}>
+              {csvImporting ? <Loader2 size={18} className="text-blue-500 animate-spin" /> : <Upload size={18} className="text-blue-500" />}
+              Import CSV
+              <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleCsvImport} disabled={csvImporting} />
+            </label>
+          )}
           <button className="flex items-center gap-2 px-5 py-2.5 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-600 hover:bg-gray-50 transition-all shadow-sm active:scale-[0.98]"><Download size={18} className="text-blue-500" /> Export CSV</button>
           <button onClick={openCreateModal} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-[0.98]"><Plus size={18} /> Add New Medicine</button>
         </div>
@@ -473,10 +578,45 @@ const Inventory: React.FC = () => {
               </div>
               <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-6 overflow-y-auto">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
-                  {renderField('name', 'Medicine Name', { required: true, placeholder: 'e.g. Paracetamol' })}
+                  <div className="space-y-1.5 relative">
+                    <label htmlFor="medicine-name" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Medicine Name *</label>
+                    <div className="relative">
+                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input
+                        id="medicine-name"
+                        type="text"
+                        value={formData.name}
+                        onChange={(e) => updateMedicineName(e.target.value)}
+                        onFocus={() => formData.name.trim().length >= 2 && setIsAutocompleteOpen(true)}
+                        className={cn('w-full pl-11 pr-4 py-3 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none text-gray-900 font-medium placeholder:text-gray-300', formErrors.name && 'border-rose-300 bg-rose-50/50')}
+                        placeholder="Type at least 2 characters"
+                        aria-invalid={Boolean(formErrors.name)}
+                        aria-describedby={formErrors.name ? 'medicine-name-error' : undefined}
+                        autoComplete="off"
+                      />
+                      {masterSearchLoading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 animate-spin" size={18} />}
+                    </div>
+                    {isAutocompleteOpen && (masterResults.length > 0 || masterSearchLoading) && (
+                      <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl shadow-gray-200/70">
+                        {masterResults.slice(0, 10).map((medicine) => (
+                          <button
+                            key={medicine.id}
+                            type="button"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => selectMasterMedicine(medicine)}
+                            className="w-full px-4 py-3 text-left hover:bg-blue-50 transition-colors border-b border-gray-50 last:border-b-0"
+                          >
+                            <p className="text-sm font-black text-gray-900">{medicine.brand_name} - {medicine.generic_name}</p>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">{[medicine.strength, medicine.dosage_form, medicine.manufacturer].filter(Boolean).join(' • ')}</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {formErrors.name && <p id="medicine-name-error" className="text-xs font-bold text-rose-600 ml-1">{formErrors.name}</p>}
+                  </div>
                   {renderField('genericName', 'Generic Name', { placeholder: 'e.g. Acetaminophen' })}
                   {renderField('brandManufacturer', 'Brand / Manufacturer', { placeholder: 'e.g. GSK' })}
-                  {renderField('category', 'Category', { required: true, placeholder: 'Search or enter category', list: 'medicine-category-options' })}
+                  {renderField('category', 'Type / Category', { required: true, placeholder: 'Search or enter type', list: 'medicine-category-options' })}
                   {renderField('strength', 'Strength', { required: true, placeholder: 'e.g. 500mg' })}
                   <div className="space-y-1.5">
                     <label htmlFor="medicine-dosageForm" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Dosage Form *</label>

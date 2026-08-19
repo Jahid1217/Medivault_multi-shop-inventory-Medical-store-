@@ -35,10 +35,24 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Master medicine catalog imported from CSV
+CREATE TABLE IF NOT EXISTS medicines_master_data (
+  id TEXT PRIMARY KEY,
+  brand_name VARCHAR(255) NOT NULL,
+  type VARCHAR(100),
+  dosage_form VARCHAR(100),
+  generic_name VARCHAR(255) NOT NULL,
+  strength VARCHAR(100),
+  manufacturer VARCHAR(255),
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Medicines table
 CREATE TABLE IF NOT EXISTS medicines (
   id TEXT PRIMARY KEY,
   shop_id TEXT NOT NULL,
+  master_medicine_id TEXT,
   name VARCHAR(255) NOT NULL,
   generic_name VARCHAR(255),
   brand_manufacturer VARCHAR(255),
@@ -152,3 +166,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name));
+CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique
+  ON medicines_master_data(LOWER(brand_name), LOWER(generic_name), COALESCE(LOWER(strength), ''), COALESCE(LOWER(manufacturer), ''));

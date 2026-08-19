@@ -21,6 +21,7 @@ const tablesWithGeneratedIds = new Set([
   'shops',
   'users',
   'medicines',
+  'medicines_master_data',
   'customers',
   'sales',
   'sale_items',

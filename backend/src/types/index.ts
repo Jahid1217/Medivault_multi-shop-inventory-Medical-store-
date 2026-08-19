@@ -29,6 +29,7 @@ export interface UserProfile {
 export interface Medicine {
   id: string;
   shop_id: string;
+  master_medicine_id: string | null;
   name: string;
   generic_name: string | null;
   brand_manufacturer: string | null;

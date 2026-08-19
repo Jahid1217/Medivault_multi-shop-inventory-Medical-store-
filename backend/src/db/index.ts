@@ -8,6 +8,10 @@ dotenv.config();
 const USE_SQLITE = process.env.USE_SQLITE === 'true' || !process.env.DATABASE_URL;
 let pool: any = null;
 
+export function isUsingSqlite() {
+  return USE_SQLITE;
+}
+
 // Initialize PostgreSQL if DATABASE_URL is provided
 if (!USE_SQLITE) {
   const { Pool } = pg;
@@ -58,6 +62,7 @@ export async function getClient() {
 }
 
 const medicineColumnMigrations = [
+  { name: 'master_medicine_id', pgType: 'UUID REFERENCES medicines_master_data(id) ON DELETE SET NULL', sqliteType: 'TEXT' },
   { name: 'brand_manufacturer', pgType: 'VARCHAR(255)', sqliteType: 'VARCHAR(255)' },
   { name: 'strength', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
   { name: 'dosage_form', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
@@ -145,8 +150,35 @@ const notificationsSql = {
   )`,
 };
 
+const medicinesMasterDataSql = {
+  pg: `CREATE TABLE IF NOT EXISTS medicines_master_data (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    brand_name VARCHAR(255) NOT NULL,
+    type VARCHAR(100),
+    dosage_form VARCHAR(100),
+    generic_name VARCHAR(255) NOT NULL,
+    strength VARCHAR(100),
+    manufacturer VARCHAR(255),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )`,
+  sqlite: `CREATE TABLE IF NOT EXISTS medicines_master_data (
+    id TEXT PRIMARY KEY,
+    brand_name VARCHAR(255) NOT NULL,
+    type VARCHAR(100),
+    dosage_form VARCHAR(100),
+    generic_name VARCHAR(255) NOT NULL,
+    strength VARCHAR(100),
+    manufacturer VARCHAR(255),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+};
+
 export async function ensureDatabaseSchema() {
   if (USE_SQLITE) {
+    await sqlite.query(medicinesMasterDataSql.sqlite);
+
     const medicineInfo = await sqlite.query('PRAGMA table_info(medicines)');
     const existingMedicineColumns = new Set(medicineInfo.rows.map((row: any) => row.name));
 
@@ -170,9 +202,14 @@ export async function ensureDatabaseSchema() {
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
     await sqlite.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at)');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name))');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name))');
+    await sqlite.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique
+      ON medicines_master_data(LOWER(brand_name), LOWER(generic_name), COALESCE(LOWER(strength), ''), COALESCE(LOWER(manufacturer), ''))`);
     return;
   }
 
+  await query(medicinesMasterDataSql.pg);
   await query('UPDATE users SET email = LOWER(TRIM(email)) WHERE email <> LOWER(TRIM(email))');
   for (const column of medicineColumnMigrations) {
     await query(`ALTER TABLE medicines ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
@@ -187,4 +224,8 @@ export async function ensureDatabaseSchema() {
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
   await query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)');
+  await query('CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name))');
+  await query('CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name))');
+  await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique
+    ON medicines_master_data(LOWER(brand_name), LOWER(generic_name), COALESCE(LOWER(strength), ''), COALESCE(LOWER(manufacturer), ''))`);
 }

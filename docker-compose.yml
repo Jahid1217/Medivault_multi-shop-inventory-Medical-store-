@@ -36,6 +36,8 @@ services:
       - MINIO_BUCKET=${MINIO_BUCKET:-medivault-private}
       - EXPIRY_WARNING_DAYS=${EXPIRY_WARNING_DAYS:-30}
       - DELIVERY_WARNING_DAYS=${DELIVERY_WARNING_DAYS:-14}
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - ELASTICSEARCH_MEDICINES_INDEX=medicines-index
     ports:
       - "5000:5000"
     depends_on:
@@ -43,6 +45,21 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+      elasticsearch:
+        condition: service_started
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: medivault_elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
     restart: unless-stopped
 
   minio:
@@ -80,3 +97,4 @@ services:
 volumes:
   postgres_data:
   minio_data:
+  elasticsearch_data:
