@@ -21,7 +21,7 @@ import { Customer, Sale, Medicine } from '../types';
 import { 
   Search, Plus, User, Phone, MapPin, Edit2, Trash2, History,
   X, Loader2, UserPlus, ArrowUpRight, MoreHorizontal,
-  ClipboardList, Calendar, Package, CheckCircle2
+  ClipboardList, Calendar, Package, CheckCircle2, Eye, Mail, Hash
 } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
@@ -47,6 +47,9 @@ const Customers: React.FC = () => {
   const [pageLoading, setPageLoading] = useState(true);         // Initial data fetch loading
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null); // Customer for history modal
   const [customerSales, setCustomerSales] = useState<Sale[]>([]); // Purchase history for selected customer
+  const [viewCustomer, setViewCustomer] = useState<Customer | null>(null); // Customer for detail view
+  const [viewCustomerSales, setViewCustomerSales] = useState<Sale[]>([]);
+  const [viewSalesLoading, setViewSalesLoading] = useState(false);
   const [medicines, setMedicines] = useState<Medicine[]>([]);   // All medicines (for recurring med dropdown)
   const [newRecurringMed, setNewRecurringMed] = useState('');   // Selected medicine for recurring list
 
@@ -83,6 +86,15 @@ const Customers: React.FC = () => {
       .then(setCustomerSales)
       .catch(() => showToast({ type: 'error', title: 'Purchase history could not load', message: 'Please try opening the history again.' }));
   }, [historyCustomer]);
+
+  useEffect(() => {
+    if (!viewCustomer) { setViewCustomerSales([]); return; }
+    setViewSalesLoading(true);
+    api.get<Sale[]>(`/customers/${viewCustomer.id}/sales`)
+      .then(setViewCustomerSales)
+      .catch(() => showToast({ type: 'error', title: 'Customer details could not load', message: 'Please try opening the customer again.' }))
+      .finally(() => setViewSalesLoading(false));
+  }, [viewCustomer]);
 
   // --------------------------------------------------------------
   // CRUD Handlers
@@ -131,6 +143,12 @@ const Customers: React.FC = () => {
   const filteredCustomers = customers.filter(c =>
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) || c.phone.includes(searchTerm)
   );
+  const viewSummary = {
+    totalOrders: viewCustomerSales.length,
+    totalSales: viewCustomerSales.reduce((sum, sale) => sum + sale.total, 0),
+    totalPaid: viewCustomerSales.reduce((sum, sale) => sum + sale.total, 0),
+    totalDue: 0,
+  };
 
   if (pageLoading) {
     return <LoadingScreen compact title="Loading customers" message="Fetching customer profiles and medicine options..." />;
@@ -185,7 +203,8 @@ const Customers: React.FC = () => {
                 )}
               </div>
               <div className="flex items-center gap-3 pt-6 border-t border-slate-100">
-                <button onClick={() => { setEditingCustomer(customer); setFormData({ name: customer.name, phone: customer.phone, address: customer.address || '', recurringMedicines: customer.recurringMedicines || [] }); setIsModalOpen(true); }} className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-xl text-xs font-bold transition-all border border-slate-100 hover:border-blue-100"><Edit2 size={14} /> Edit Profile</button>
+                <button onClick={() => setViewCustomer(customer)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 rounded-xl text-xs font-bold transition-all border border-slate-100 hover:border-indigo-100"><Eye size={14} /> View</button>
+                <button onClick={() => { setEditingCustomer(customer); setFormData({ name: customer.name, phone: customer.phone, address: customer.address || '', recurringMedicines: customer.recurringMedicines || [] }); setIsModalOpen(true); }} className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-xl text-xs font-bold transition-all border border-slate-100 hover:border-blue-100"><Edit2 size={14} /> Edit</button>
                 <button onClick={() => handleDelete(customer.id)} className="flex items-center justify-center w-11 h-11 bg-slate-50 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl transition-all border border-slate-100 hover:border-rose-100"><Trash2 size={16} /></button>
               </div>
               <div className="mt-4 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest">
@@ -247,6 +266,126 @@ const Customers: React.FC = () => {
                   <button type="submit" disabled={loading || phoneAlreadyExists} className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 active:scale-[0.98]">{loading ? <Loader2 className="animate-spin" size={20} /> : <>{editingCustomer ? 'Save Changes' : 'Register Client'}<ArrowUpRight size={18} /></>}</button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Customer Detail View */}
+      <AnimatePresence>
+        {viewCustomer && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setViewCustomer(null)} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-6xl max-h-[90vh] overflow-hidden relative z-10 border border-white">
+              <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200 shrink-0"><Eye size={24} /></div>
+                  <div className="min-w-0"><h3 className="text-2xl font-black text-slate-900 tracking-tight truncate">{viewCustomer.name}</h3><p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1 truncate">Customer Details - {viewCustomer.phone}</p></div>
+                </div>
+                <button onClick={() => setViewCustomer(null)} className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-white rounded-xl transition-all shadow-sm shrink-0"><X size={20} strokeWidth={2.5} /></button>
+              </div>
+
+              <div className="p-8 max-h-[calc(90vh-6rem)] overflow-y-auto space-y-8 scrollbar-hide">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: 'Total Orders', value: String(viewSummary.totalOrders) },
+                    { label: 'Total Sales', value: formatCurrency(viewSummary.totalSales) },
+                    { label: 'Total Paid', value: formatCurrency(viewSummary.totalPaid) },
+                    { label: 'Total Due', value: formatCurrency(viewSummary.totalDue) },
+                  ].map((item) => (
+                    <div key={item.label} className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">{item.label}</p>
+                      <p className="text-xl font-black text-slate-900">{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-[22rem_1fr] gap-8">
+                  <div className="space-y-4">
+                    <div className="p-6 rounded-3xl bg-slate-50 border border-slate-100 space-y-4">
+                      <h4 className="text-sm font-black text-slate-900 uppercase tracking-widest">Customer Information</h4>
+                      {[
+                        { icon: User, label: 'Name', value: viewCustomer.name },
+                        { icon: Phone, label: 'Phone', value: viewCustomer.phone },
+                        { icon: Mail, label: 'Email', value: (viewCustomer as any).email || 'Not available' },
+                        { icon: MapPin, label: 'Address', value: viewCustomer.address || 'No address provided' },
+                        { icon: Hash, label: 'Customer ID', value: viewCustomer.id },
+                        { icon: Calendar, label: 'Created Date', value: viewCustomer.createdAt ? format(new Date(viewCustomer.createdAt), 'MMM dd, yyyy HH:mm') : 'Not available' },
+                        { icon: Calendar, label: 'Updated Date', value: (viewCustomer as any).updatedAt ? format(new Date((viewCustomer as any).updatedAt), 'MMM dd, yyyy HH:mm') : 'Not available' },
+                      ].map((item) => (
+                        <div key={item.label} className="flex items-start gap-3 rounded-2xl bg-white p-4 border border-slate-100">
+                          <item.icon size={16} className="text-indigo-500 mt-0.5 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{item.label}</p>
+                            <p className="text-sm font-bold text-slate-700 break-words">{item.value}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="p-6 rounded-3xl bg-blue-50/40 border border-blue-100/70">
+                      <h4 className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-3">Recurring Medicines</h4>
+                      {viewCustomer.recurringMedicines && viewCustomer.recurringMedicines.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">{viewCustomer.recurringMedicines.map(med => <span key={med} className="px-3 py-1.5 bg-white text-xs font-bold text-slate-700 rounded-lg border border-blue-100">{med}</span>)}</div>
+                      ) : (
+                        <p className="text-sm font-semibold text-slate-500">No recurring medicines stored.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-lg font-black text-slate-900 tracking-tight">Sales and Orders</h4>
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Loaded for this customer only</p>
+                      </div>
+                    </div>
+
+                    {viewSalesLoading ? (
+                      <div className="space-y-3">{[1, 2, 3].map((item) => <div key={item} className="h-24 rounded-3xl bg-slate-100 animate-pulse" />)}</div>
+                    ) : viewCustomerSales.length > 0 ? (
+                      <div className="space-y-4">
+                        {viewCustomerSales.map((sale) => (
+                          <div key={sale.id} className="rounded-3xl bg-slate-50 border border-slate-100 overflow-hidden">
+                            <div className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-100 bg-white/70">
+                              <div className="min-w-0">
+                                <p className="text-sm font-black text-slate-900">Order #{sale.id.slice(0, 8).toUpperCase()}</p>
+                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 break-all">Invoice ID: {sale.id}</p>
+                                <div className="flex flex-wrap gap-2 mt-3">
+                                  <span className="px-2 py-1 rounded-lg bg-green-100 text-green-700 text-[10px] font-black uppercase tracking-widest">Paid</span>
+                                  <span className="px-2 py-1 rounded-lg bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest">Completed</span>
+                                  <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest">{sale.paymentMethod || 'No method'}</span>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-right shrink-0">
+                                <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Date</p><p className="text-xs font-bold text-slate-700">{format(new Date(sale.createdAt), 'MMM dd, yyyy')}</p></div>
+                                <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total</p><p className="text-xs font-bold text-slate-900">{formatCurrency(sale.total)}</p></div>
+                                <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Paid</p><p className="text-xs font-bold text-green-700">{formatCurrency(sale.total)}</p></div>
+                                <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Due</p><p className="text-xs font-bold text-slate-700">{formatCurrency(0)}</p></div>
+                              </div>
+                            </div>
+                            <div className="p-5 space-y-2">
+                              {sale.items.map((item, idx) => (
+                                <div key={`${sale.id}-${item.medicineId}-${idx}`} className="grid grid-cols-[1fr_auto_auto] gap-4 items-center bg-white p-3 rounded-2xl border border-slate-100">
+                                  <div className="flex items-center gap-3 min-w-0"><Package size={14} className="text-slate-400 shrink-0" /><span className="text-xs font-bold text-slate-700 truncate">{item.name}</span></div>
+                                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Qty {item.quantity}</span>
+                                  <span className="text-xs font-black text-slate-900">{formatCurrency(item.price * item.quantity)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="py-16 text-center bg-slate-50 rounded-3xl border border-slate-100">
+                        <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 text-slate-300 border border-slate-100"><ClipboardList size={32} /></div>
+                        <h4 className="text-sm font-bold text-slate-900 mb-1">No sales found</h4>
+                        <p className="text-xs text-slate-400 font-medium">This customer has no recorded orders.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </motion.div>
           </div>
         )}

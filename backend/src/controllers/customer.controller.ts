@@ -164,7 +164,7 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
 
     const salesResult = await query(
       `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, total, profit, created_at
-       FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC LIMIT 50`,
+       FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC`,
       [shopId, phone]
     );
 
