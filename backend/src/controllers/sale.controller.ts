@@ -254,16 +254,18 @@ export async function checkout(req: AuthRequest, res: Response) {
     }
 
     if (paymentMethod === 'bkash' || paymentMethod === 'nogod') {
-      if (!paymentMobileNumber || !isDigitsOnly(paymentMobileNumber) || !paymentTransactionId) {
+      const hasValidMobileReference = (paymentMobileNumber && isDigitsOnly(paymentMobileNumber)) || Boolean(paymentTransactionId);
+      if (!hasValidMobileReference) {
         await client.query('ROLLBACK');
-        return res.status(400).json({ error: 'Mobile number and Transaction ID are required for mobile payments.' });
+        return res.status(400).json({ error: 'Mobile number or Transaction ID is required for mobile payments.' });
       }
     }
 
     if (paymentMethod === 'card') {
-      if (!cardTid || !/^\d{4}$/.test(cardLast4)) {
+      const hasValidCardReference = Boolean(cardTid) || /^\d{4}$/.test(cardLast4);
+      if (!hasValidCardReference) {
         await client.query('ROLLBACK');
-        return res.status(400).json({ error: 'Card TID and exactly 4 card digits are required.' });
+        return res.status(400).json({ error: 'Card TID or exactly 4 card digits are required.' });
       }
     }
 

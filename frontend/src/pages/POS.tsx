@@ -393,13 +393,15 @@ const POS: React.FC = () => {
   const total = roundMoney(discountedSubtotal + taxAmount);
   const customerPaidAmount = cashPaidAmount.trim() === '' ? 0 : Number(cashPaidAmount);
   const cashChangeAmount = paymentMethod === 'cash' && Number.isFinite(customerPaidAmount) ? roundMoney(Math.max(0, customerPaidAmount - total)) : 0;
+  const hasValidMobilePaymentReference = (paymentMobileNumber.trim().length > 0 && digitsOnly(paymentMobileNumber) === paymentMobileNumber) || paymentTransactionId.trim().length > 0;
+  const hasValidCardPaymentReference = cardTid.trim().length > 0 || /^\d{4}$/.test(cardLast4);
   const isPaymentReady =
     paymentMethod === 'cash'
       ? Number.isFinite(customerPaidAmount) && customerPaidAmount >= total
       : paymentMethod === 'bkash' || paymentMethod === 'nogod'
-        ? paymentMobileNumber.trim().length > 0 && digitsOnly(paymentMobileNumber) === paymentMobileNumber && paymentTransactionId.trim().length > 0
+        ? hasValidMobilePaymentReference
         : paymentMethod === 'card'
-          ? cardTid.trim().length > 0 && /^\d{4}$/.test(cardLast4)
+          ? hasValidCardPaymentReference
           : false;
 
   const checkoutPayload = () => ({
@@ -660,6 +662,7 @@ const POS: React.FC = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Transaction ID</label>
                       <input type="text" value={paymentTransactionId} onChange={(e) => setPaymentTransactionId(e.target.value.trim())} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" />
                     </div>
+                    <p className="text-xs font-bold text-gray-400">Enter either mobile number or Transaction ID to continue.</p>
                   </>
                 )}
 
@@ -674,6 +677,7 @@ const POS: React.FC = () => {
                       <input type="tel" inputMode="numeric" maxLength={4} value={cardLast4} onChange={(e) => setCardLast4(digitsOnly(e.target.value).slice(0, 4))} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" />
                     </div>
                     {cardLast4.length > 0 && cardLast4.length !== 4 && <p className="text-xs font-bold text-rose-600">Last four digits must be exactly 4 numbers.</p>}
+                    <p className="text-xs font-bold text-gray-400">Enter either TID or exactly 4 card digits to continue.</p>
                   </>
                 )}
               </div>
