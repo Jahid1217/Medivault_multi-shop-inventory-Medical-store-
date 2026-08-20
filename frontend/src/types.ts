@@ -15,6 +15,7 @@ export interface Shop {
   name: string;
   ownerId: string;
   address?: string;
+  taxPercentage?: number;
   createdAt: string;
 }
 
@@ -140,6 +141,9 @@ export interface Sale {
   employeeName?: string;
   paymentMethod?: string;
   items: SaleItem[];
+  subtotal?: number;
+  taxPercentage?: number;
+  taxAmount?: number;
   total: number;
   profit: number;
   createdAt: string;

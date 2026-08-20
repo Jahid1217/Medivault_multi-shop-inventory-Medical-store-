@@ -38,7 +38,7 @@ const customerNameCharsOnly = (value: string) => value.replace(/[^\p{L}\s'.-]/gu
 const receiptCurrency = (amount: number) => `Tk ${amount.toFixed(2)}`;
 
 const POS: React.FC = () => {
-  const { shop, user } = useAuth();
+  const { shop, user, refreshProfile } = useAuth();
   const { showToast } = useToast();
 
   // --------------------------------------------------------------
@@ -57,6 +57,7 @@ const POS: React.FC = () => {
   const [showPrintModal, setShowPrintModal] = useState(false);   // Post-checkout print dialog
   const [customers, setCustomers] = useState<Customer[]>([]);    // Customer directory (for phone lookup)
   const [isCartOpen, setIsCartOpen] = useState(false);           // Mobile cart overlay
+  const [taxInput, setTaxInput] = useState('0');                 // Shop-wide tax percentage
   // Grid vs Row view, persisted in localStorage
   const [viewMode, setViewMode] = useState<'grid' | 'row'>(() => {
     try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
@@ -64,6 +65,7 @@ const POS: React.FC = () => {
   const receiptRef = useRef<HTMLDivElement>(null);  // Ref for PDF receipt generation
   const matchedCustomer = customerPhone ? customers.find(c => c.phone === customerPhone) || null : null;
   const canEditCustomerName = user?.role === 'admin' && !matchedCustomer;
+  const isAdmin = user?.role === 'admin';
 
   // --------------------------------------------------------------
   // PDF Receipt Generation
@@ -129,7 +131,8 @@ const POS: React.FC = () => {
       }
 
       divider(true);
-      row('Subtotal', receiptCurrency(total), 9, 'bold');
+      row('Subtotal', receiptCurrency(subtotal), 9, 'bold');
+      if (taxPercentage > 0) row(`Tax (${taxPercentage}%)`, receiptCurrency(taxAmount), 8);
       row('Total', receiptCurrency(total), 11, 'bold');
       y += 6;
       center('Thank you for your visit!', 8, 'bold');
@@ -164,6 +167,10 @@ const POS: React.FC = () => {
     setCustomerName(existing ? existing.name : '');
   }, [customerPhone, customers]);
 
+  useEffect(() => {
+    setTaxInput(String(shop?.taxPercentage ?? 0));
+  }, [shop?.taxPercentage]);
+
   // --------------------------------------------------------------
   // Customer Auto-Lookup
   // --------------------------------------------------------------
@@ -178,6 +185,41 @@ const POS: React.FC = () => {
   const handleCustomerNameChange = (name: string) => {
     if (!canEditCustomerName) return;
     setCustomerName(customerNameCharsOnly(name));
+  };
+
+  const handleTaxInputChange = (value: string) => {
+    if (!isAdmin) return;
+    const sanitized = value.replace(/[^\d.]/g, '');
+    const [whole, ...decimalParts] = sanitized.split('.');
+    const next = decimalParts.length > 0 ? `${whole}.${decimalParts.join('').slice(0, 2)}` : whole;
+    setTaxInput(next);
+  };
+
+  const saveTaxPercentage = async () => {
+    if (!isAdmin) return true;
+    const nextTax = taxInput.trim() === '' ? 0 : Number(taxInput);
+    if (!Number.isFinite(nextTax) || nextTax < 0 || nextTax > 100) {
+      setTaxInput(String(shop?.taxPercentage ?? 0));
+      showToast({ type: 'error', title: 'Invalid tax', message: 'Tax must be a percentage between 0 and 100.' });
+      return false;
+    }
+
+    const normalizedTax = Math.round(nextTax * 100) / 100;
+    if (normalizedTax === Number(shop?.taxPercentage || 0)) {
+      setTaxInput(String(normalizedTax));
+      return true;
+    }
+
+    try {
+      await api.put('/auth/shop/tax', { taxPercentage: normalizedTax });
+      await refreshProfile();
+      setTaxInput(String(normalizedTax));
+      return true;
+    } catch (error: any) {
+      setTaxInput(String(shop?.taxPercentage ?? 0));
+      showToast({ type: 'error', title: 'Tax could not be updated', message: error.message || 'Please try again.' });
+      return false;
+    }
   };
 
   // --------------------------------------------------------------
@@ -270,8 +312,12 @@ const POS: React.FC = () => {
   /** Removes an item from the cart entirely */
   const removeFromCart = (medicineId: string) => { setCart(prev => prev.filter(item => item.medicineId !== medicineId)); };
 
-  /** Cart total: sum of (unit price × quantity) for all items */
-  const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  /** Cart subtotal: sum of (unit price × quantity) for all items */
+  const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const taxInputPercentage = taxInput.trim() === '' ? 0 : Number(taxInput);
+  const taxPercentage = isAdmin && Number.isFinite(taxInputPercentage) ? taxInputPercentage : Number(shop?.taxPercentage || 0);
+  const taxAmount = Math.round((subtotal * taxPercentage / 100) * 100) / 100;
+  const total = Math.round((subtotal + taxAmount) * 100) / 100;
 
 /**
    * Processes the checkout — sends cart data to the backend.
@@ -282,6 +328,10 @@ const POS: React.FC = () => {
     if (cart.length === 0) return;
     setLoading(true);
     try {
+      if (isAdmin) {
+        const taxSaved = await saveTaxPercentage();
+        if (!taxSaved) return;
+      }
       await api.post('/sales/checkout', { items: cart, customerName, customerPhone, paymentMethod });
       setSuccess(true);
       setShowPrintModal(true);
@@ -392,8 +442,17 @@ const POS: React.FC = () => {
             <div className="relative group"><Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="tel" inputMode="numeric" pattern="[0-9]*" placeholder="Phone Number" value={customerPhone} onChange={(e) => handlePhoneChange(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
           </div>
           <div className="space-y-2 px-2">
-            <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-gray-900">{formatCurrency(total)}</span></div>
-            <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Tax (0%)</span><span className="text-gray-900">৳0.00</span></div>
+            <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-gray-900">{formatCurrency(subtotal)}</span></div>
+            <div className="flex items-center justify-between gap-3 text-xs font-bold text-gray-400 uppercase tracking-widest">
+              <div className="flex items-center gap-2">
+                <span>Tax</span>
+                <div className="relative">
+                  <input type="number" min="0" max="100" step="0.01" value={taxInput} onChange={(e) => handleTaxInputChange(e.target.value)} onBlur={saveTaxPercentage} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} disabled={!isAdmin} className={cn("w-16 rounded-xl border border-gray-100 bg-white px-2 py-1 pr-5 text-right text-xs font-black text-gray-900 outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")} />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-gray-400">%</span>
+                </div>
+              </div>
+              <span className="text-gray-900">{formatCurrency(taxAmount)}</span>
+            </div>
             <div className="flex items-center justify-between pt-4 border-t border-gray-100"><span className="text-sm font-black text-gray-900 uppercase tracking-tighter">Total Amount</span><span className="text-2xl font-black text-blue-600">{formatCurrency(total)}</span></div>
           </div>
           <div className="space-y-3 px-2"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Select Payment Method</p><div className="grid grid-cols-2 gap-2">{[{ id: 'cash', label: 'Cash' }, { id: 'bkash', label: 'bKash' }, { id: 'nogod', label: 'Nagad' }, { id: 'card', label: 'Card' }].map((method) => (<button key={method.id} onClick={() => setPaymentMethod(method.id as any)} className={cn("py-3 px-4 rounded-xl border text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2", paymentMethod === method.id ? "bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-100" : "bg-white border-gray-100 text-gray-500 hover:border-blue-200")}><div className={cn("w-2 h-2 rounded-full", paymentMethod === method.id ? "bg-white" : "bg-gray-200")} />{method.label}</button>))}</div></div>
@@ -420,7 +479,7 @@ const POS: React.FC = () => {
           <div className="text-center mb-6"><div className="flex justify-center mb-2"><div className="w-12 h-12 bg-black text-white rounded-xl flex items-center justify-center" style={{ backgroundColor: '#000000', color: '#ffffff' }}><Receipt size={24} /></div></div><h2 className="text-xl font-black uppercase tracking-tight" style={{ color: '#000000' }}>{shop?.name}</h2><p className="text-[10px] mt-1" style={{ color: '#4b5563' }}>{shop?.address || 'Pharmacy Management System'}</p><p className="text-[10px]" style={{ color: '#4b5563' }}>Tel: {customerPhone || 'N/A'}</p></div>
           <div className="py-3 mb-4 space-y-1" style={{ borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Date:</span><span>{new Date().toLocaleString()}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Cashier:</span><span>{user?.name}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Customer:</span><span>{customerName || 'Guest'}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Payment:</span><span className="uppercase">{paymentMethod}</span></div></div>
           <table className="w-full mb-6"><thead><tr className="text-left text-[10px] font-bold uppercase" style={{ borderBottom: '1px solid #e5e7eb' }}><th className="pb-2">Item</th><th className="pb-2 text-right">Qty</th><th className="pb-2 text-right">Price</th></tr></thead><tbody className="text-[10px]">{cart.map(item => (<tr key={item.medicineId}><td className="py-2 font-medium">{item.name}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatCurrency(item.price)}</td></tr>))}</tbody></table>
-          <div className="pt-4 space-y-2" style={{ borderTop: '2px dashed #e5e7eb' }}><div className="flex justify-between text-xs"><span className="font-bold uppercase">Subtotal</span><span>{formatCurrency(total)}</span></div><div className="flex justify-between text-lg font-black uppercase tracking-tighter" style={{ color: '#2563eb' }}><span>Total</span><span>{formatCurrency(total)}</span></div></div>
+          <div className="pt-4 space-y-2" style={{ borderTop: '2px dashed #e5e7eb' }}><div className="flex justify-between text-xs"><span className="font-bold uppercase">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{taxPercentage > 0 && (<div className="flex justify-between text-xs"><span className="font-bold uppercase">Tax ({taxPercentage}%)</span><span>{formatCurrency(taxAmount)}</span></div>)}<div className="flex justify-between text-lg font-black uppercase tracking-tighter" style={{ color: '#2563eb' }}><span>Total</span><span>{formatCurrency(total)}</span></div></div>
           <div className="text-center mt-10 space-y-1"><p className="text-[10px] font-bold uppercase tracking-widest">Thank you for your visit!</p><p className="text-[8px]" style={{ color: '#6b7280' }}>Medicines once sold cannot be returned.</p><div className="mt-4 pt-4" style={{ borderTop: '1px solid #f3f4f6' }}><p className="text-[8px] italic" style={{ color: '#9ca3af' }}>Powered by MediVault</p></div></div>
         </div>
       </div>

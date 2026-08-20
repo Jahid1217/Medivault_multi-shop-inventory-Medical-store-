@@ -40,6 +40,19 @@ function userResponse(user: any) {
   };
 }
 
+/** Transforms a shop row into the frontend response shape. */
+function shopResponse(shop: any) {
+  if (!shop) return null;
+  return {
+    id: shop.id,
+    name: shop.name,
+    ownerId: shop.owner_id,
+    address: shop.address,
+    taxPercentage: Number(shop.tax_percentage || 0),
+    createdAt: shop.created_at,
+  };
+}
+
 /**
  * Cleans up orphaned profile pictures from MinIO.
  * Only deletes if no other user references the same file key.
@@ -114,13 +127,7 @@ export async function register(req: AuthRequest, res: Response) {
       user: {
         ...userResponse(user),
       },
-      shop: {
-        id: shopData.rows[0].id,
-        name: shopData.rows[0].name,
-        ownerId: shopData.rows[0].owner_id,
-        address: shopData.rows[0].address,
-        createdAt: shopData.rows[0].created_at,
-      },
+      shop: shopResponse(shopData.rows[0]),
     });
   } catch (error: any) {
     console.error('Register error:', error);
@@ -176,15 +183,7 @@ export async function login(req: AuthRequest, res: Response) {
       user: {
         ...userResponse(user),
       },
-      shop: shopData.rows[0]
-        ? {
-            id: shopData.rows[0].id,
-            name: shopData.rows[0].name,
-            ownerId: shopData.rows[0].owner_id,
-            address: shopData.rows[0].address,
-            createdAt: shopData.rows[0].created_at,
-          }
-        : null,
+      shop: shopResponse(shopData.rows[0]),
     });
   } catch (error: any) {
     console.error('Login error:', error);
@@ -212,19 +211,41 @@ export async function getMe(req: AuthRequest, res: Response) {
       user: {
         ...userResponse(user),
       },
-      shop: shopResult.rows[0]
-        ? {
-            id: shopResult.rows[0].id,
-            name: shopResult.rows[0].name,
-            ownerId: shopResult.rows[0].owner_id,
-            address: shopResult.rows[0].address,
-            createdAt: shopResult.rows[0].created_at,
-          }
-        : null,
+      shop: shopResponse(shopResult.rows[0]),
     });
   } catch (error: any) {
     console.error('GetMe error:', error);
     return res.status(500).json({ error: 'Failed to fetch profile.' });
+  }
+}
+
+export async function updateShopTax(req: AuthRequest, res: Response) {
+  try {
+    const rawTax = req.body.taxPercentage === '' || req.body.taxPercentage === null || req.body.taxPercentage === undefined
+      ? 0
+      : Number(req.body.taxPercentage);
+
+    if (!Number.isFinite(rawTax) || rawTax < 0 || rawTax > 100) {
+      return res.status(400).json({ error: 'Tax must be a percentage between 0 and 100.' });
+    }
+
+    const taxPercentage = Math.round(rawTax * 100) / 100;
+    const result = await query(
+      `UPDATE shops SET tax_percentage = $1 WHERE id = $2
+       RETURNING id, name, owner_id, address, tax_percentage, created_at`,
+      [taxPercentage, req.user!.shop_id]
+    );
+
+    await query(
+      `INSERT INTO audit_logs (shop_id, user_id, user_name, action, details)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [req.user!.shop_id, req.user!.id, req.user!.name, 'UPDATE_TAX', `Updated order tax to ${taxPercentage}%`]
+    );
+
+    return res.json({ shop: shopResponse(result.rows[0]) });
+  } catch (error: any) {
+    console.error('UpdateShopTax error:', error);
+    return res.status(500).json({ error: 'Failed to update tax.' });
   }
 }
 

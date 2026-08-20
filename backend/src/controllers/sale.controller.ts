@@ -21,7 +21,7 @@ export async function getSales(req: AuthRequest, res: Response) {
     const shopId = req.user!.shop_id;
     const salesResult = await query(
       `SELECT id, shop_id, customer_id, customer_name, customer_phone,
-              employee_id, employee_name, payment_method, total, profit, created_at
+              employee_id, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit, created_at
        FROM sales WHERE shop_id = $1 ORDER BY created_at DESC`,
       [shopId]
     );
@@ -42,6 +42,9 @@ export async function getSales(req: AuthRequest, res: Response) {
           employeeId: row.employee_id,
           employeeName: row.employee_name,
           paymentMethod: row.payment_method,
+          subtotal: Number(row.subtotal || row.total || 0),
+          taxPercentage: Number(row.tax_percentage || 0),
+          taxAmount: Number(row.tax_amount || 0),
           total: Number(row.total),
           profit: Number(row.profit),
           createdAt: row.created_at,
@@ -132,7 +135,7 @@ export async function checkout(req: AuthRequest, res: Response) {
     // Start transaction — all operations below are atomic
     await client.query('BEGIN');
 
-    let total = 0;
+    let subtotal = 0;
     let totalProfit = 0;
 
     // Validate each item and deduct stock
@@ -160,7 +163,7 @@ export async function checkout(req: AuthRequest, res: Response) {
       }
 
       // Accumulate totals (selling price × qty for revenue, margin × qty for profit)
-      total += item.price * item.quantity;
+      subtotal += item.price * item.quantity;
       totalProfit += (item.price - Number(med.purchase_price)) * item.quantity;
 
       // Deduct stock
@@ -170,11 +173,16 @@ export async function checkout(req: AuthRequest, res: Response) {
       );
     }
 
+    const taxResult = await client.query('SELECT tax_percentage FROM shops WHERE id = $1', [shopId]);
+    const taxPercentage = Number(taxResult.rows[0]?.tax_percentage || 0);
+    const taxAmount = Math.round((subtotal * taxPercentage / 100) * 100) / 100;
+    const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
     // Create the sale record
     const saleResult = await client.query(
-      `INSERT INTO sales (shop_id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at`,
-      [shopId, matchedCustomer?.id || null, customerName, customerPhone, userId, userName, paymentMethod, total, totalProfit]
+      `INSERT INTO sales (shop_id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at`,
+      [shopId, matchedCustomer?.id || null, customerName, customerPhone, userId, userName, paymentMethod, subtotal, taxPercentage, taxAmount, total, totalProfit]
     );
 
     const saleId = saleResult.rows[0].id;
@@ -202,6 +210,9 @@ export async function checkout(req: AuthRequest, res: Response) {
       id: saleId,
       shopId,
       items,
+      subtotal,
+      taxPercentage,
+      taxAmount,
       total,
       profit: totalProfit,
       customerName,

@@ -6,8 +6,8 @@
 // ============================================================
 
 import { Router } from 'express';
-import { register, login, getMe, updateProfile, updateProfilePicture, viewProfilePicture, changePassword } from '../controllers/auth.controller.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { register, login, getMe, updateProfile, updateProfilePicture, viewProfilePicture, changePassword, updateShopTax } from '../controllers/auth.controller.js';
+import { authMiddleware, adminOnly } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -21,5 +21,6 @@ router.get('/profile-picture', authMiddleware, viewProfilePicture); // Download 
 router.put('/profile', authMiddleware, updateProfile);     // Update name, phone, address
 router.put('/profile-picture', authMiddleware, updateProfilePicture); // Upload profile image
 router.put('/change-password', authMiddleware, changePassword);      // Change account password
+router.put('/shop/tax', authMiddleware, adminOnly, updateShopTax);   // Update shop-wide order tax percentage
 
 export default router;

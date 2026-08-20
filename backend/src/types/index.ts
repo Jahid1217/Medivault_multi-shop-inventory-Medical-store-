@@ -14,6 +14,7 @@ export interface Shop {
   name: string;
   owner_id: string | null;  // References users.id
   address: string | null;
+  tax_percentage: number;
   created_at: string;
 }
 
@@ -98,7 +99,10 @@ export interface Sale {
   employee_id: string;       // FK → users.id (cashier)
   employee_name: string | null;
   payment_method: string | null; // "cash", "bkash", "nogod", "card"
-  total: number;             // Sum of (quantity × price) for all items
+  subtotal: number;          // Sum of (quantity × price) for all items before tax
+  tax_percentage: number;    // Shop tax percentage applied at checkout
+  tax_amount: number;        // Calculated tax amount applied to this sale
+  total: number;             // Final total including tax
   profit: number;            // Sum of ((selling_price - purchase_price) × quantity)
   items: SaleItem[];         // Populated by controller (not stored in sales table)
   created_at: string;

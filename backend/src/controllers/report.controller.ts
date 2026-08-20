@@ -358,7 +358,7 @@ async function buildReportData(req: AuthRequest) {
       query(`SELECT id, name, category, quantity, purchase_price, selling_price, reorder_level, barcode, created_at
              FROM medicines WHERE shop_id = $1`, [shopId]),
       query('SELECT id, medicine_id, medicine_name, quantity, purchase_price, total_cost, created_at FROM purchase_records WHERE shop_id = $1', [shopId]),
-      query(`SELECT id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit, created_at
+      query(`SELECT id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit, created_at
              FROM sales WHERE shop_id = $1`, [shopId]),
       query(`SELECT si.sale_id, si.medicine_id, si.name, si.quantity, si.price
              FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.shop_id = $1`, [shopId]),
@@ -430,9 +430,10 @@ async function buildReportData(req: AuthRequest) {
         customerPhone: sale.customer_phone || '',
         items,
         quantity: sum(items, (item) => item.quantity),
-        subtotal: Number(sale.total || 0),
+        subtotal: Number(sale.subtotal || sale.total || 0),
         discount: 0,
-        tax: 0,
+        tax: Number(sale.tax_amount || 0),
+        taxPercentage: Number(sale.tax_percentage || 0),
         totalAmount: Number(sale.total || 0),
         paidAmount: Number(sale.total || 0),
         dueAmount: 0,

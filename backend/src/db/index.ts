@@ -126,6 +126,18 @@ const userColumnMigrations = [
   { name: 'updated_at', pgType: 'TIMESTAMPTZ DEFAULT NOW()', sqliteType: 'DATETIME DEFAULT CURRENT_TIMESTAMP' },
 ];
 
+/** Columns to add to the shops table if missing (shop-wide settings) */
+const shopColumnMigrations = [
+  { name: 'tax_percentage', pgType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0' },
+];
+
+/** Columns to add to the sales table if missing (tax breakdown for totals) */
+const saleColumnMigrations = [
+  { name: 'subtotal', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'tax_percentage', pgType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0' },
+  { name: 'tax_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+];
+
 // CREATE TABLE statements for tables that may not exist yet
 // (used by ensureDatabaseSchema to create missing tables)
 
@@ -251,6 +263,25 @@ export async function ensureDatabaseSchema() {
       }
     }
 
+    // Same migration pattern for shops table
+    const shopInfo = await sqlite.query('PRAGMA table_info(shops)');
+    const existingShopColumns = new Set(shopInfo.rows.map((row: any) => row.name));
+    for (const column of shopColumnMigrations) {
+      if (!existingShopColumns.has(column.name)) {
+        await sqlite.query(`ALTER TABLE shops ADD COLUMN ${column.name} ${column.sqliteType}`);
+      }
+    }
+
+    // Same migration pattern for sales table
+    const saleInfo = await sqlite.query('PRAGMA table_info(sales)');
+    const existingSaleColumns = new Set(saleInfo.rows.map((row: any) => row.name));
+    for (const column of saleColumnMigrations) {
+      if (!existingSaleColumns.has(column.name)) {
+        await sqlite.query(`ALTER TABLE sales ADD COLUMN ${column.name} ${column.sqliteType}`);
+      }
+    }
+    await sqlite.query('UPDATE sales SET subtotal = total WHERE subtotal = 0 AND tax_amount = 0');
+
     // Create tables and indexes (IF NOT EXISTS makes these safe)
     await sqlite.query(customerDeliveriesSql.sqlite);
     await sqlite.query(notificationsSql.sqlite);
@@ -280,6 +311,13 @@ export async function ensureDatabaseSchema() {
   for (const column of userColumnMigrations) {
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
+  for (const column of shopColumnMigrations) {
+    await query(`ALTER TABLE shops ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
+  }
+  for (const column of saleColumnMigrations) {
+    await query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
+  }
+  await query('UPDATE sales SET subtotal = total WHERE subtotal = 0 AND tax_amount = 0');
 
   // Create tables and performance indexes
   await query(customerDeliveriesSql.pg);

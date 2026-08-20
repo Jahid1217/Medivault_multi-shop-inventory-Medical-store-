@@ -23,6 +23,7 @@ const schemaStatements = [
     name VARCHAR(255) NOT NULL,
     owner_id TEXT,
     address TEXT,
+    tax_percentage DECIMAL(5, 2) NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
 
@@ -97,6 +98,9 @@ const schemaStatements = [
     employee_id TEXT NOT NULL,
     employee_name VARCHAR(255),
     payment_method VARCHAR(20),
+    subtotal DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    tax_percentage DECIMAL(5, 2) NOT NULL DEFAULT 0,
+    tax_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
     total DECIMAL(12, 2) NOT NULL DEFAULT 0,
     profit DECIMAL(12, 2) NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP

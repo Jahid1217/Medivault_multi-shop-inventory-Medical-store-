@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS shops (
   name VARCHAR(255) NOT NULL,
   owner_id UUID,
   address TEXT,
+  tax_percentage DECIMAL(5, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -97,6 +98,9 @@ CREATE TABLE IF NOT EXISTS sales (
   employee_id UUID NOT NULL REFERENCES users(id) ON DELETE SET NULL,
   employee_name VARCHAR(255),
   payment_method VARCHAR(20),
+  subtotal DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  tax_percentage DECIMAL(5, 2) NOT NULL DEFAULT 0,
+  tax_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
   total DECIMAL(12, 2) NOT NULL DEFAULT 0,
   profit DECIMAL(12, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW()

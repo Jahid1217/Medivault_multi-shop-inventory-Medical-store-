@@ -163,7 +163,7 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
     const phone = customerResult.rows[0].phone;
 
     const salesResult = await query(
-      `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, total, profit, created_at
+      `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit, created_at
        FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC`,
       [shopId, phone]
     );
@@ -181,6 +181,9 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
           customerPhone: row.customer_phone,
           employeeName: row.employee_name,
           paymentMethod: row.payment_method,
+          subtotal: Number(row.subtotal || row.total || 0),
+          taxPercentage: Number(row.tax_percentage || 0),
+          taxAmount: Number(row.tax_amount || 0),
           total: Number(row.total),
           profit: Number(row.profit),
           createdAt: row.created_at,
