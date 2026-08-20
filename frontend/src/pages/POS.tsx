@@ -27,12 +27,15 @@ import {
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { isBefore } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from '../components/ToastContext';
 import LoadingScreen from '../components/LoadingScreen';
+
+const digitsOnly = (value: string) => value.replace(/\D/g, '');
+const customerNameCharsOnly = (value: string) => value.replace(/[^\p{L}\s'.-]/gu, '');
+const receiptCurrency = (amount: number) => `Tk ${amount.toFixed(2)}`;
 
 const POS: React.FC = () => {
   const { shop, user } = useAuth();
@@ -64,25 +67,80 @@ const POS: React.FC = () => {
   // PDF Receipt Generation
   // --------------------------------------------------------------
   /**
-   * Converts the hidden receipt HTML element to a canvas, then to PDF.
-   * Uses html2canvas for rendering and jsPDF for PDF creation.
-   * The receipt element is temporarily made visible, captured, then hidden again.
+   * Generates the receipt directly with jsPDF.
+   * This avoids DOM screenshot rendering, which is fragile with modern CSS colors.
    */
   const handlePrint = async () => {
-    if (!receiptRef.current) return;
     try {
-      const element = receiptRef.current;
-      element.classList.remove('hidden');
-      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 200] });
-      const imgProps = pdf.getImageProperties(imgData);
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      const pageHeight = Math.max(140, 92 + cart.length * 12);
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, pageHeight] });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const margin = 6;
+      let y = 10;
+
+      const center = (text: string, size = 10, style: 'normal' | 'bold' = 'normal') => {
+        pdf.setFont('helvetica', style);
+        pdf.setFontSize(size);
+        pdf.text(text, pageWidth / 2, y, { align: 'center' });
+        y += size * 0.42 + 2;
+      };
+
+      const row = (label: string, value: string, size = 8, style: 'normal' | 'bold' = 'normal') => {
+        pdf.setFont('helvetica', style);
+        pdf.setFontSize(size);
+        pdf.text(label, margin, y);
+        pdf.text(value, pageWidth - margin, y, { align: 'right' });
+        y += size * 0.42 + 1.8;
+      };
+
+      const divider = (dashed = false) => {
+        pdf.setDrawColor(180);
+        pdf.setLineWidth(0.2);
+        if (dashed) pdf.setLineDashPattern([1.2, 1.2], 0);
+        pdf.line(margin, y, pageWidth - margin, y);
+        if (dashed) pdf.setLineDashPattern([], 0);
+        y += 4;
+      };
+
+      pdf.setTextColor(0);
+      center(shop?.name || 'MediVault', 13, 'bold');
+      center(shop?.address || 'Pharmacy Management System', 7);
+      center(`Phone: ${customerPhone || 'N/A'}`, 7);
+      divider();
+
+      row('Date:', new Date().toLocaleString(), 7);
+      row('Cashier:', user?.name || 'N/A', 7);
+      row('Customer:', customerName || 'Guest', 7);
+      row('Payment:', paymentMethod.toUpperCase(), 7);
+      divider();
+
+      row('Item', 'Qty   Price', 7, 'bold');
+      divider();
+      for (const item of cart) {
+        const lines = pdf.splitTextToSize(item.name, 42);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7);
+        pdf.text(lines, margin, y);
+        pdf.text(String(item.quantity), pageWidth - 24, y, { align: 'right' });
+        pdf.text(receiptCurrency(item.price * item.quantity), pageWidth - margin, y, { align: 'right' });
+        y += Math.max(lines.length * 3.5, 5);
+      }
+
+      divider(true);
+      row('Subtotal', receiptCurrency(total), 9, 'bold');
+      row('Total', receiptCurrency(total), 11, 'bold');
+      y += 6;
+      center('Thank you for your visit!', 8, 'bold');
+      center('Medicines once sold cannot be returned.', 6);
+      center('Powered by MediVault', 6);
+
       pdf.save(`receipt-${new Date().getTime()}.pdf`);
-      element.classList.add('hidden');
-    } catch (error) { console.error("PDF Generation error:", error); showToast({ type: 'error', title: 'Receipt could not be generated', message: 'Please try printing the receipt again.' }); }
+      return true;
+    } catch (error) {
+      console.error("PDF Generation error:", error);
+      showToast({ type: 'error', title: 'Receipt could not be generated', message: 'Please try printing the receipt again.' });
+      return false;
+    }
   };
 
   // --------------------------------------------------------------
@@ -103,9 +161,14 @@ const POS: React.FC = () => {
   // --------------------------------------------------------------
   /** When the phone number matches an existing customer, auto-fill their name */
   const handlePhoneChange = (phone: string) => {
-    setCustomerPhone(phone);
-    const existing = customers.find(c => c.phone === phone);
+    const sanitizedPhone = digitsOnly(phone);
+    setCustomerPhone(sanitizedPhone);
+    const existing = customers.find(c => c.phone === sanitizedPhone);
     if (existing) setCustomerName(existing.name);
+  };
+
+  const handleCustomerNameChange = (name: string) => {
+    setCustomerName(customerNameCharsOnly(name));
   };
 
   // --------------------------------------------------------------
@@ -316,8 +379,8 @@ const POS: React.FC = () => {
         </div>
         <div className="p-6 border-t border-gray-50 bg-gray-50/30 space-y-6">
           <div className="space-y-3">
-            <div className="relative group"><User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="text" placeholder="Customer Name (Optional)" value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
-            <div className="relative group"><Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="text" placeholder="Phone Number" value={customerPhone} onChange={(e) => handlePhoneChange(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
+            <div className="relative group"><User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="text" placeholder="Customer Name (Optional)" value={customerName} onChange={(e) => handleCustomerNameChange(e.target.value)} pattern="[\p{L}\s'.-]*" className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
+            <div className="relative group"><Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="tel" inputMode="numeric" pattern="[0-9]*" placeholder="Phone Number" value={customerPhone} onChange={(e) => handlePhoneChange(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
           </div>
           <div className="space-y-2 px-2">
             <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-gray-900">{formatCurrency(total)}</span></div>
@@ -361,7 +424,7 @@ const POS: React.FC = () => {
               <h3 className="text-2xl font-black text-gray-900 mb-2">Order Successful!</h3>
               <p className="text-gray-500 font-medium mb-8">Would you like to print the payment receipt?</p>
               <div className="flex flex-col gap-3">
-                <button onClick={() => { handlePrint(); resetOrder(); }} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200 flex items-center justify-center gap-2 hover:bg-blue-700 transition-all"><Printer size={20} /> Print Receipt</button>
+                <button onClick={async () => { const printed = await handlePrint(); if (printed) resetOrder(); }} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200 flex items-center justify-center gap-2 hover:bg-blue-700 transition-all"><Printer size={20} /> Print Receipt</button>
                 <button onClick={resetOrder} className="w-full py-4 bg-gray-100 text-gray-600 rounded-2xl font-bold hover:bg-gray-200 transition-all">Skip Printing</button>
               </div>
             </motion.div>

@@ -9,6 +9,7 @@
 import { Response } from 'express';
 import { query, getClient } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
+import { isDigitsOnly, isValidPersonName, normalizeOptionalText } from '../lib/validation.js';
 
 /**
  * GET /sales — Lists all sales for the shop, with nested sale items.
@@ -91,7 +92,9 @@ export async function checkout(req: AuthRequest, res: Response) {
     const shopId = req.user!.shop_id;
     const userId = req.user!.id;
     const userName = req.user!.name;
-    const { items, customerName, customerPhone, paymentMethod } = req.body;
+    const { items, paymentMethod } = req.body;
+    const customerName = normalizeOptionalText(req.body.customerName);
+    const customerPhone = normalizeOptionalText(req.body.customerPhone);
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Cart is empty.' });
@@ -99,6 +102,14 @@ export async function checkout(req: AuthRequest, res: Response) {
 
     if (!paymentMethod) {
       return res.status(400).json({ error: 'Payment method is required.' });
+    }
+
+    if (customerPhone && !isDigitsOnly(customerPhone)) {
+      return res.status(400).json({ error: 'Customer phone must contain digits only.' });
+    }
+
+    if (customerName && !isValidPersonName(customerName)) {
+      return res.status(400).json({ error: 'Customer name must contain letters only.' });
     }
 
     // Start transaction — all operations below are atomic
@@ -146,7 +157,7 @@ export async function checkout(req: AuthRequest, res: Response) {
     const saleResult = await client.query(
       `INSERT INTO sales (shop_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-      [shopId, customerName || null, customerPhone || null, userId, userName, paymentMethod, total, totalProfit]
+      [shopId, customerName, customerPhone, userId, userName, paymentMethod, total, totalProfit]
     );
 
     const saleId = saleResult.rows[0].id;

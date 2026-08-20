@@ -31,6 +31,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...(options.method === 'GET' ? { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } : {}),
     ...(options.headers as Record<string, string> || {}),
   };
 
@@ -42,6 +43,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
     headers,
+    cache: options.method === 'GET' ? 'no-store' : options.cache,
   });
 
   // Auto-logout on 401: clear token and redirect to login

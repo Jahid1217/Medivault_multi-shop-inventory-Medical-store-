@@ -29,6 +29,9 @@ import { format } from 'date-fns';
 import { useToast } from '../components/ToastContext';
 import LoadingScreen from '../components/LoadingScreen';
 
+const digitsOnly = (value: string) => value.replace(/\D/g, '');
+const customerNameCharsOnly = (value: string) => value.replace(/[^\p{L}\s'.-]/gu, '');
+
 const Customers: React.FC = () => {
   const { shop } = useAuth();
   const { showToast } = useToast();
@@ -208,12 +211,12 @@ const Customers: React.FC = () => {
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">Full Name *</label>
                   <div className="relative group"><div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-600 transition-colors"><User size={18} /></div>
-                  <input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" placeholder="e.g. Jane Smith" /></div>
+                  <input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: customerNameCharsOnly(e.target.value)})} pattern="[\p{L}\s'.-]+" className="w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" placeholder="e.g. Jane Smith" /></div>
                 </div>
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">Phone Number *</label>
                   <div className="relative group"><div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-600 transition-colors"><Phone size={18} /></div>
-                  <input required type="tel" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" placeholder="e.g. +880 1234 567890" /></div>
+                  <input required type="tel" inputMode="numeric" pattern="[0-9]*" value={formData.phone} onChange={(e) => setFormData({...formData, phone: digitsOnly(e.target.value)})} className="w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" placeholder="e.g. 8801234567890" /></div>
                 </div>
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">Physical Address</label>

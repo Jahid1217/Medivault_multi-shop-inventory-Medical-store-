@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { query } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
+import { isDigitsOnly, isValidPersonName } from '../lib/validation.js';
 
 export async function getCustomers(req: AuthRequest, res: Response) {
   try {
@@ -31,10 +32,20 @@ export async function getCustomers(req: AuthRequest, res: Response) {
 export async function addCustomer(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
-    const { name, phone, address, recurringMedicines } = req.body;
+    const { address, recurringMedicines } = req.body;
+    const name = String(req.body.name ?? '').trim();
+    const phone = String(req.body.phone ?? '').trim();
 
     if (!name || !phone) {
       return res.status(400).json({ error: 'Name and phone are required.' });
+    }
+
+    if (!isValidPersonName(name)) {
+      return res.status(400).json({ error: 'Customer name must contain letters only.' });
+    }
+
+    if (!isDigitsOnly(phone)) {
+      return res.status(400).json({ error: 'Customer phone must contain digits only.' });
     }
 
     const result = await query(
@@ -62,7 +73,21 @@ export async function updateCustomer(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
     const { id } = req.params;
-    const { name, phone, address, recurringMedicines } = req.body;
+    const { address, recurringMedicines } = req.body;
+    const name = String(req.body.name ?? '').trim();
+    const phone = String(req.body.phone ?? '').trim();
+
+    if (!name || !phone) {
+      return res.status(400).json({ error: 'Name and phone are required.' });
+    }
+
+    if (!isValidPersonName(name)) {
+      return res.status(400).json({ error: 'Customer name must contain letters only.' });
+    }
+
+    if (!isDigitsOnly(phone)) {
+      return res.status(400).json({ error: 'Customer phone must contain digits only.' });
+    }
 
     const existing = await query('SELECT id FROM customers WHERE id = $1 AND shop_id = $2', [id, shopId]);
     if (existing.rows.length === 0) {

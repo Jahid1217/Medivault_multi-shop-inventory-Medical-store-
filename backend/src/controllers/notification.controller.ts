@@ -32,6 +32,15 @@ function mapNotification(row: any) {
   };
 }
 
+function setNotificationCacheHeaders(res: Response) {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    Pragma: 'no-cache',
+    Expires: '0',
+    'Surrogate-Control': 'no-store',
+  });
+}
+
 async function createNotificationIfMissing(input: {
   shopId: string;
   userId: string;
@@ -190,6 +199,7 @@ async function syncPharmacyNotifications(shopId: string, userId: string) {
 
 export async function getNotifications(req: AuthRequest, res: Response) {
   try {
+    setNotificationCacheHeaders(res);
     const shopId = req.user!.shop_id;
     const userId = req.user!.id;
     await syncPharmacyNotifications(shopId, userId);
@@ -220,6 +230,7 @@ export async function getNotifications(req: AuthRequest, res: Response) {
 
 export async function markNotificationRead(req: AuthRequest, res: Response) {
   try {
+    setNotificationCacheHeaders(res);
     await query(
       `UPDATE notifications SET read_at = COALESCE(read_at, NOW())
        WHERE id = $1 AND shop_id = $2 AND user_id = $3`,
@@ -234,6 +245,7 @@ export async function markNotificationRead(req: AuthRequest, res: Response) {
 
 export async function markAllNotificationsRead(req: AuthRequest, res: Response) {
   try {
+    setNotificationCacheHeaders(res);
     await query(
       `UPDATE notifications SET read_at = COALESCE(read_at, NOW())
        WHERE shop_id = $1 AND user_id = $2 AND read_at IS NULL`,
