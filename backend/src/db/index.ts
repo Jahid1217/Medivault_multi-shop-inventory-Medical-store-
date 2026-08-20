@@ -259,6 +259,7 @@ export async function ensureDatabaseSchema() {
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
     await sqlite.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at)');
+    await sqlite.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_phone_unique ON customers(shop_id, phone)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name))');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name))');
     await sqlite.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique
@@ -288,6 +289,7 @@ export async function ensureDatabaseSchema() {
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
   await query('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)');
+  await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_phone_unique ON customers(shop_id, phone)');
   await query('CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name))');
   await query('CREATE INDEX IF NOT EXISTS idx_medicines_master_generic_lower ON medicines_master_data(LOWER(generic_name))');
   await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_medicines_master_unique

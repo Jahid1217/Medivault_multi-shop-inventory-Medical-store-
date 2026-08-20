@@ -62,6 +62,8 @@ const POS: React.FC = () => {
     try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
   });
   const receiptRef = useRef<HTMLDivElement>(null);  // Ref for PDF receipt generation
+  const matchedCustomer = customerPhone ? customers.find(c => c.phone === customerPhone) || null : null;
+  const canEditCustomerName = user?.role === 'admin' && !matchedCustomer;
 
   // --------------------------------------------------------------
   // PDF Receipt Generation
@@ -156,6 +158,12 @@ const POS: React.FC = () => {
       .finally(() => setDataLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (!customerPhone) return;
+    const existing = customers.find(c => c.phone === customerPhone);
+    setCustomerName(existing ? existing.name : '');
+  }, [customerPhone, customers]);
+
   // --------------------------------------------------------------
   // Customer Auto-Lookup
   // --------------------------------------------------------------
@@ -164,10 +172,11 @@ const POS: React.FC = () => {
     const sanitizedPhone = digitsOnly(phone);
     setCustomerPhone(sanitizedPhone);
     const existing = customers.find(c => c.phone === sanitizedPhone);
-    if (existing) setCustomerName(existing.name);
+    setCustomerName(existing ? existing.name : '');
   };
 
   const handleCustomerNameChange = (name: string) => {
+    if (!canEditCustomerName) return;
     setCustomerName(customerNameCharsOnly(name));
   };
 
@@ -379,7 +388,7 @@ const POS: React.FC = () => {
         </div>
         <div className="p-6 border-t border-gray-50 bg-gray-50/30 space-y-6">
           <div className="space-y-3">
-            <div className="relative group"><User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="text" placeholder="Customer Name (Optional)" value={customerName} onChange={(e) => handleCustomerNameChange(e.target.value)} pattern="[\p{L}\s'.-]*" className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
+            <div className="relative group"><User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="text" placeholder={user?.role === 'employee' ? 'Matched Customer Name' : 'Customer Name (Optional)'} value={customerName} onChange={(e) => handleCustomerNameChange(e.target.value)} readOnly={!canEditCustomerName} disabled={user?.role === 'employee'} pattern="[\p{L}\s'.-]*" className={cn("w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm", !canEditCustomerName && "bg-gray-50 text-gray-500 cursor-not-allowed")} /></div>
             <div className="relative group"><Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={18} /><input type="tel" inputMode="numeric" pattern="[0-9]*" placeholder="Phone Number" value={customerPhone} onChange={(e) => handlePhoneChange(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium shadow-sm" /></div>
           </div>
           <div className="space-y-2 px-2">

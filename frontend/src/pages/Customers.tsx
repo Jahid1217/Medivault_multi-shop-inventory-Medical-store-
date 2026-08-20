@@ -54,6 +54,9 @@ const Customers: React.FC = () => {
   const [formData, setFormData] = useState({
     name: '', phone: '', address: '', recurringMedicines: [] as string[]
   });
+  const phoneAlreadyExists = Boolean(formData.phone && customers.some(
+    customer => customer.phone === formData.phone && customer.id !== editingCustomer?.id
+  ));
 
   // --------------------------------------------------------------
   // Data Fetching
@@ -87,6 +90,10 @@ const Customers: React.FC = () => {
   /** Creates or updates a customer. After save, refetches the full list. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (phoneAlreadyExists) {
+      showToast({ type: 'error', title: 'This phone number already exists.', message: 'Use the existing client record or enter a different phone number.' });
+      return;
+    }
     setLoading(true);
     try {
       if (editingCustomer) {
@@ -216,7 +223,8 @@ const Customers: React.FC = () => {
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">Phone Number *</label>
                   <div className="relative group"><div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-600 transition-colors"><Phone size={18} /></div>
-                  <input required type="tel" inputMode="numeric" pattern="[0-9]*" value={formData.phone} onChange={(e) => setFormData({...formData, phone: digitsOnly(e.target.value)})} className="w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300" placeholder="e.g. 8801234567890" /></div>
+                  <input required type="tel" inputMode="numeric" pattern="[0-9]*" value={formData.phone} onChange={(e) => setFormData({...formData, phone: digitsOnly(e.target.value)})} className={cn("w-full pl-12 pr-5 py-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-slate-900 font-semibold placeholder:text-slate-300", phoneAlreadyExists && "border-rose-300 focus:border-rose-500 focus:ring-rose-500/10")} placeholder="e.g. 8801234567890" /></div>
+                  {phoneAlreadyExists && <p className="text-xs font-bold text-rose-600 ml-1">This phone number already exists.</p>}
                 </div>
                 <div className="space-y-2">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] ml-1">Physical Address</label>
@@ -236,7 +244,7 @@ const Customers: React.FC = () => {
                 </div>
                 <div className="pt-4 flex items-center justify-end gap-3">
                   <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-4 text-sm font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-2xl transition-all">Discard Changes</button>
-                  <button type="submit" disabled={loading} className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 active:scale-[0.98]">{loading ? <Loader2 className="animate-spin" size={20} /> : <>{editingCustomer ? 'Save Changes' : 'Register Client'}<ArrowUpRight size={18} /></>}</button>
+                  <button type="submit" disabled={loading || phoneAlreadyExists} className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white text-sm font-bold rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 active:scale-[0.98]">{loading ? <Loader2 className="animate-spin" size={20} /> : <>{editingCustomer ? 'Save Changes' : 'Register Client'}<ArrowUpRight size={18} /></>}</button>
                 </div>
               </form>
             </motion.div>

@@ -92,8 +92,9 @@ export async function checkout(req: AuthRequest, res: Response) {
     const shopId = req.user!.shop_id;
     const userId = req.user!.id;
     const userName = req.user!.name;
+    const userRole = req.user!.role;
     const { items, paymentMethod } = req.body;
-    const customerName = normalizeOptionalText(req.body.customerName);
+    let customerName = normalizeOptionalText(req.body.customerName);
     const customerPhone = normalizeOptionalText(req.body.customerPhone);
 
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -110,6 +111,22 @@ export async function checkout(req: AuthRequest, res: Response) {
 
     if (customerName && !isValidPersonName(customerName)) {
       return res.status(400).json({ error: 'Customer name must contain letters only.' });
+    }
+
+    const matchedCustomer = customerPhone
+      ? (await query(
+          'SELECT id, name FROM customers WHERE shop_id = $1 AND phone = $2 LIMIT 1',
+          [shopId, customerPhone]
+        )).rows[0]
+      : null;
+
+    if (matchedCustomer) {
+      if (customerName && customerName !== matchedCustomer.name) {
+        return res.status(400).json({ error: 'Customer name must match the customer phone number.' });
+      }
+      customerName = matchedCustomer.name;
+    } else if (userRole === 'employee' && customerName) {
+      return res.status(403).json({ error: 'Employees cannot manually enter a customer name.' });
     }
 
     // Start transaction — all operations below are atomic
@@ -155,9 +172,9 @@ export async function checkout(req: AuthRequest, res: Response) {
 
     // Create the sale record
     const saleResult = await client.query(
-      `INSERT INTO sales (shop_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-      [shopId, customerName, customerPhone, userId, userName, paymentMethod, total, totalProfit]
+      `INSERT INTO sales (shop_id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, total, profit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at`,
+      [shopId, matchedCustomer?.id || null, customerName, customerPhone, userId, userName, paymentMethod, total, totalProfit]
     );
 
     const saleId = saleResult.rows[0].id;

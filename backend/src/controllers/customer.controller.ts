@@ -3,6 +3,8 @@ import { query } from '../db/index.js';
 import { AuthRequest } from '../types/index.js';
 import { isDigitsOnly, isValidPersonName } from '../lib/validation.js';
 
+const duplicatePhoneMessage = 'This phone number already exists.';
+
 export async function getCustomers(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
@@ -48,6 +50,14 @@ export async function addCustomer(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Customer phone must contain digits only.' });
     }
 
+    const duplicate = await query(
+      'SELECT id FROM customers WHERE shop_id = $1 AND phone = $2 LIMIT 1',
+      [shopId, phone]
+    );
+    if (duplicate.rows.length > 0) {
+      return res.status(409).json({ error: duplicatePhoneMessage });
+    }
+
     const result = await query(
       `INSERT INTO customers (shop_id, name, phone, address, recurring_medicines)
        VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
@@ -65,6 +75,9 @@ export async function addCustomer(req: AuthRequest, res: Response) {
     });
   } catch (error: any) {
     console.error('AddCustomer error:', error);
+    if (error?.code === '23505' || String(error?.message || '').includes('UNIQUE')) {
+      return res.status(409).json({ error: duplicatePhoneMessage });
+    }
     return res.status(500).json({ error: 'Failed to add customer.' });
   }
 }
@@ -94,6 +107,14 @@ export async function updateCustomer(req: AuthRequest, res: Response) {
       return res.status(404).json({ error: 'Customer not found.' });
     }
 
+    const duplicate = await query(
+      'SELECT id FROM customers WHERE shop_id = $1 AND phone = $2 AND id <> $3 LIMIT 1',
+      [shopId, phone, id]
+    );
+    if (duplicate.rows.length > 0) {
+      return res.status(409).json({ error: duplicatePhoneMessage });
+    }
+
     await query(
       `UPDATE customers SET name = $1, phone = $2, address = $3, recurring_medicines = $4
        WHERE id = $5 AND shop_id = $6`,
@@ -103,6 +124,9 @@ export async function updateCustomer(req: AuthRequest, res: Response) {
     return res.json({ message: 'Customer updated successfully.' });
   } catch (error: any) {
     console.error('UpdateCustomer error:', error);
+    if (error?.code === '23505' || String(error?.message || '').includes('UNIQUE')) {
+      return res.status(409).json({ error: duplicatePhoneMessage });
+    }
     return res.status(500).json({ error: 'Failed to update customer.' });
   }
 }

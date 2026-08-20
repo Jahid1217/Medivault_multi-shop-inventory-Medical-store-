@@ -182,6 +182,7 @@ CREATE INDEX IF NOT EXISTS idx_sales_employee_id ON sales(employee_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_customers_shop_id ON customers(shop_id);
 CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_phone_unique ON customers(shop_id, phone);
 CREATE INDEX IF NOT EXISTS idx_purchase_records_shop_id ON purchase_records(shop_id);
 CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date);
 CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id);
