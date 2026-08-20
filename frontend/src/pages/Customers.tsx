@@ -374,6 +374,7 @@ const Customers: React.FC = () => {
                               ))}
                               <div className="rounded-2xl bg-white p-4 border border-slate-100 space-y-2">
                                 <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-slate-700">{formatCurrency(sale.subtotal ?? sale.total)}</span></div>
+                                {(sale.totalDiscountAmount || 0) > 0 && <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Discount</span><span className="text-rose-600">-{formatCurrency(sale.totalDiscountAmount || 0)}</span></div>}
                                 {(sale.taxAmount || 0) > 0 && <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Tax ({sale.taxPercentage || 0}%)</span><span className="text-slate-700">{formatCurrency(sale.taxAmount || 0)}</span></div>}
                                 <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs font-black text-slate-900 uppercase tracking-widest"><span>Total</span><span>{formatCurrency(sale.total)}</span></div>
                               </div>
@@ -427,6 +428,7 @@ const Customers: React.FC = () => {
                           ))}
                           <div className="bg-white/70 p-3 rounded-xl border border-slate-100/50 space-y-1">
                             <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-slate-700">{formatCurrency(sale.subtotal ?? sale.total)}</span></div>
+                            {(sale.totalDiscountAmount || 0) > 0 && <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Discount</span><span className="text-rose-600">-{formatCurrency(sale.totalDiscountAmount || 0)}</span></div>}
                             {(sale.taxAmount || 0) > 0 && <div className="flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest"><span>Tax ({sale.taxPercentage || 0}%)</span><span className="text-slate-700">{formatCurrency(sale.taxAmount || 0)}</span></div>}
                             <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-xs font-black text-slate-900 uppercase tracking-widest"><span>Total</span><span>{formatCurrency(sale.total)}</span></div>
                           </div>

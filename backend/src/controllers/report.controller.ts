@@ -144,6 +144,12 @@ function salesExportRows(data: any) {
     itemsCount: row.items.length,
     quantity: row.quantity,
     unitPrice: row.items.length ? row.items.map((item: any) => `${item.name}: ${displayMoney(item.price)}`).join('; ') : '',
+    originalAmount: row.originalAmount,
+    productLevelDiscount: row.productLevelDiscount,
+    productDiscountType: row.items.length ? row.items.map((item: any) => `${item.name}: ${item.discountType === 'percent' ? `${item.discountValue}%` : displayMoney(item.discountValue)}`).join('; ') : '',
+    orderLevelDiscount: row.orderLevelDiscount,
+    orderDiscountType: row.orderDiscountType === 'percent' ? `${row.orderDiscountValue}%` : displayMoney(row.orderDiscountValue),
+    totalDiscountAmount: row.totalDiscountAmount,
     totalAmount: row.totalAmount,
     paymentStatus: row.paymentStatus,
     notes: `${row.paymentMethod} / ${row.orderStatus}`,
@@ -199,6 +205,7 @@ function summaryExportRows(data: any) {
     { category: 'Sales', metric: 'Items Sold', currentValue: data.sales.summary.totalItemsSold, previousPeriodValue: '', variance: '', status: 'Good' },
     { category: 'Sales', metric: 'Total Paid', currentValue: data.sales.summary.totalPaid, previousPeriodValue: '', variance: '', status: 'Good' },
     { category: 'Sales', metric: 'Total Due', currentValue: data.sales.summary.totalDue, previousPeriodValue: '', variance: '', status: data.sales.summary.totalDue > 0 ? 'Warning' : 'Good' },
+    { category: 'Sales', metric: 'Total Discount', currentValue: data.sales.summary.totalDiscount, previousPeriodValue: '', variance: '', status: data.sales.summary.totalDiscount > 0 ? 'Good' : 'Warning' },
     { category: 'Inventory', metric: 'Total Products', currentValue: data.inventory.summary.totalProducts, previousPeriodValue: '', variance: '', status: 'Good' },
     { category: 'Inventory', metric: 'Inventory Value', currentValue: data.inventory.summary.totalInventoryValue, previousPeriodValue: '', variance: '', status: 'Good' },
     { category: 'Inventory', metric: 'Low Stock Items', currentValue: data.inventory.summary.lowStockItems, previousPeriodValue: '', variance: '', status: data.inventory.summary.lowStockItems > 0 ? 'Warning' : 'Good' },
@@ -265,6 +272,7 @@ function selectedSummaryCards(data: any, type: ExportReportType) {
       ['Items Sold', String(data.sales.summary.totalItemsSold)],
       ['Total Paid', displayMoney(data.sales.summary.totalPaid)],
       ['Total Due', displayMoney(data.sales.summary.totalDue)],
+      ['Total Discount', displayMoney(data.sales.summary.totalDiscount)],
       ['Inventory Value', displayMoney(data.inventory.summary.totalInventoryValue)],
       ['Active Employees', String(data.employees.summary.activeEmployees)],
       ['Total Customers', String(data.customers.summary.totalCustomers)],
@@ -275,6 +283,7 @@ function selectedSummaryCards(data: any, type: ExportReportType) {
       ['Items Sold', String(data.sales.summary.totalItemsSold)],
       ['Total Paid', displayMoney(data.sales.summary.totalPaid)],
       ['Total Due', displayMoney(data.sales.summary.totalDue)],
+      ['Total Discount', displayMoney(data.sales.summary.totalDiscount)],
       ['Average Order', displayMoney(data.sales.summary.averageOrderValue)],
     ],
     inventory: [
@@ -319,7 +328,7 @@ function excelReportSections(type: ExportReportType, tables: ReturnType<typeof r
     sales: {
       name: 'Sales Details',
       columns: [
-        { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Total Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
+        { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Original Amount', key: 'originalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount', key: 'productLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount Type', key: 'productDiscountType', width: 35 }, { header: 'Order Discount', key: 'orderLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Order Discount Type', key: 'orderDiscountType', width: 20 }, { header: 'Total Discount', key: 'totalDiscountAmount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Final Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
       ],
       rows: tables.sales,
     },
@@ -358,9 +367,12 @@ async function buildReportData(req: AuthRequest) {
       query(`SELECT id, name, category, quantity, purchase_price, selling_price, reorder_level, barcode, created_at
              FROM medicines WHERE shop_id = $1`, [shopId]),
       query('SELECT id, medicine_id, medicine_name, quantity, purchase_price, total_cost, created_at FROM purchase_records WHERE shop_id = $1', [shopId]),
-      query(`SELECT id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit, created_at
+      query(`SELECT id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal,
+                    product_discount_amount, order_discount_type, order_discount_value, order_discount_amount,
+                    total_discount_amount, tax_percentage, tax_amount, total, profit, created_at
              FROM sales WHERE shop_id = $1`, [shopId]),
-      query(`SELECT si.sale_id, si.medicine_id, si.name, si.quantity, si.price
+      query(`SELECT si.sale_id, si.medicine_id, si.name, si.quantity, si.price,
+                    si.discount_type, si.discount_value, si.discount_amount, si.line_total
              FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.shop_id = $1`, [shopId]),
       query(`SELECT id, email, name, role, phone, status, created_at, updated_at
              FROM users WHERE shop_id = $1`, [shopId]),
@@ -421,8 +433,18 @@ async function buildReportData(req: AuthRequest) {
         name: item.name,
         quantity: Number(item.quantity || 0),
         price: Number(item.price || 0),
-        total: Number(item.quantity || 0) * Number(item.price || 0),
+        originalTotal: Number(item.quantity || 0) * Number(item.price || 0),
+        discountType: item.discount_type || 'fixed',
+        discountValue: Number(item.discount_value || 0),
+        discountAmount: Number(item.discount_amount || 0),
+        total: Number(item.line_total || Number(item.quantity || 0) * Number(item.price || 0)),
       }));
+      const originalAmount = Number(sale.subtotal || sale.total || 0);
+      const productLevelDiscount = Number(sale.product_discount_amount || 0);
+      const orderLevelDiscount = Number(sale.order_discount_amount || 0);
+      const totalDiscountAmount = Number(sale.total_discount_amount || productLevelDiscount + orderLevelDiscount);
+      const productDiscountType = items.length ? items.map((item: any) => `${item.name}: ${item.discountType === 'percent' ? `${item.discountValue}%` : displayMoney(item.discountValue)}`).join('; ') : '';
+      const orderDiscountTypeDisplay = (sale.order_discount_type || 'fixed') === 'percent' ? `${Number(sale.order_discount_value || 0)}%` : displayMoney(sale.order_discount_value || 0);
       return {
         orderId: sale.id,
         date: sale.created_at,
@@ -430,8 +452,18 @@ async function buildReportData(req: AuthRequest) {
         customerPhone: sale.customer_phone || '',
         items,
         quantity: sum(items, (item) => item.quantity),
-        subtotal: Number(sale.subtotal || sale.total || 0),
-        discount: 0,
+        subtotal: originalAmount,
+        originalAmount,
+        productLevelDiscount,
+        productDiscountAmount: productLevelDiscount,
+        productDiscountType,
+        orderDiscountType: sale.order_discount_type || 'fixed',
+        orderDiscountTypeDisplay,
+        orderDiscountValue: Number(sale.order_discount_value || 0),
+        orderLevelDiscount,
+        orderDiscountAmount: orderLevelDiscount,
+        totalDiscountAmount,
+        discount: totalDiscountAmount,
         tax: Number(sale.tax_amount || 0),
         taxPercentage: Number(sale.tax_percentage || 0),
         totalAmount: Number(sale.total || 0),
@@ -508,7 +540,7 @@ async function buildReportData(req: AuthRequest) {
           totalItemsSold: sum(salesRows, (sale: any) => sale.quantity),
           totalPaid: totalSales,
           totalDue: 0,
-          totalDiscount: 0,
+          totalDiscount: sum(salesRows, (sale: any) => sale.totalDiscountAmount),
           averageOrderValue: totalOrders ? totalSales / totalOrders : 0,
         },
         rows: salesRows,
@@ -615,11 +647,12 @@ function createReportHtml(data: any) {
         <div class="card"><div class="card-label">Items Sold</div><div class="card-value">${data.sales.summary.totalItemsSold}</div></div>
         <div class="card"><div class="card-label">Total Paid</div><div class="card-value">${displayMoney(data.sales.summary.totalPaid)}</div></div>
         <div class="card"><div class="card-label">Total Due</div><div class="card-value">${displayMoney(data.sales.summary.totalDue)}</div></div>
+        <div class="card"><div class="card-label">Total Discount</div><div class="card-value">${displayMoney(data.sales.summary.totalDiscount)}</div></div>
         <div class="card"><div class="card-label">Inventory Value</div><div class="card-value">${displayMoney(data.inventory.summary.totalInventoryValue)}</div></div>
       </div>
     </section>
     ${htmlTable('Sales Details', tables.sales, [
-      { key: 'orderId', label: 'Order ID' }, { key: 'date', label: 'Date' }, { key: 'customerName', label: 'Customer Name' }, { key: 'customerPhone', label: 'Phone' }, { key: 'quantity', label: 'Qty' }, { key: 'totalAmount', label: 'Total', money: true }, { key: 'paymentStatus', label: 'Payment', status: true }
+      { key: 'orderId', label: 'Order ID' }, { key: 'date', label: 'Date' }, { key: 'customerName', label: 'Customer Name' }, { key: 'customerPhone', label: 'Phone' }, { key: 'quantity', label: 'Qty' }, { key: 'originalAmount', label: 'Original', money: true }, { key: 'productLevelDiscount', label: 'Product Discount', money: true }, { key: 'productDiscountType', label: 'Product Discount Type' }, { key: 'orderLevelDiscount', label: 'Order Discount', money: true }, { key: 'orderDiscountTypeDisplay', label: 'Order Discount Type' }, { key: 'totalDiscountAmount', label: 'Total Discount', money: true }, { key: 'totalAmount', label: 'Final Amount', money: true }, { key: 'paymentStatus', label: 'Payment', status: true }
     ])}
     ${htmlTable('Inventory Report', tables.inventory, [
       { key: 'productId', label: 'Product ID' }, { key: 'sku', label: 'SKU' }, { key: 'productName', label: 'Product Name' }, { key: 'category', label: 'Category' }, { key: 'currentStock', label: 'Current Qty' }, { key: 'reorderLevel', label: 'Reorder' }, { key: 'status', label: 'Status', status: true }
@@ -763,13 +796,16 @@ function pdfReportSections(type: ExportReportType, tables: ReturnType<typeof rep
       title: 'Sales Report',
       rows: tables.sales,
       columns: [
-        { key: 'orderId', label: 'Order ID', width: 76 },
-        { key: 'date', label: 'Date', width: 82 },
-        { key: 'customerName', label: 'Customer', width: 90 },
-        { key: 'customerPhone', label: 'Phone', width: 75 },
-        { key: 'quantity', label: 'Qty', width: 35 },
-        { key: 'totalAmount', label: 'Total', width: 62, money: true },
-        { key: 'paymentStatus', label: 'Status', width: 65 },
+        { key: 'orderId', label: 'Order', width: 44 },
+        { key: 'date', label: 'Date', width: 52 },
+        { key: 'customerName', label: 'Customer', width: 48 },
+        { key: 'originalAmount', label: 'Original', width: 48, money: true },
+        { key: 'productLevelDiscount', label: 'Prod Disc', width: 48, money: true },
+        { key: 'productDiscountType', label: 'Prod Type', width: 52 },
+        { key: 'orderLevelDiscount', label: 'Order Disc', width: 48, money: true },
+        { key: 'orderDiscountTypeDisplay', label: 'Order Type', width: 43 },
+        { key: 'totalDiscountAmount', label: 'Total Disc', width: 48, money: true },
+        { key: 'totalAmount', label: 'Final', width: 48, money: true },
       ],
     },
     inventory: {

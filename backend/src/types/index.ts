@@ -87,6 +87,10 @@ export interface SaleItem {
   name: string;              // Snapshot of medicine name at time of sale
   quantity: number;
   price: number;             // Unit price at time of sale
+  discount_type?: 'percent' | 'fixed';
+  discount_value?: number;
+  discount_amount?: number;
+  line_total?: number;
 }
 
 /** A completed sale transaction */
@@ -100,6 +104,11 @@ export interface Sale {
   employee_name: string | null;
   payment_method: string | null; // "cash", "bkash", "nogod", "card"
   subtotal: number;          // Sum of (quantity × price) for all items before tax
+  product_discount_amount: number;
+  order_discount_type: 'percent' | 'fixed';
+  order_discount_value: number;
+  order_discount_amount: number;
+  total_discount_amount: number;
   tax_percentage: number;    // Shop tax percentage applied at checkout
   tax_amount: number;        // Calculated tax amount applied to this sale
   total: number;             // Final total including tax

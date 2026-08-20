@@ -177,7 +177,9 @@ const Reports: React.FC = () => {
     .filter((row: any) => JSON.stringify(row).toLowerCase().includes(search.toLowerCase()))
     .sort((a: any, b: any) => sortKey ? String(a[sortKey] ?? '').localeCompare(String(b[sortKey] ?? '')) : 0);
   const pageRows = filteredRows.slice((page - 1) * 10, page * 10);
-  const columns = Object.keys(filteredRows[0] || rows[0] || {}).filter((key) => !['items'].includes(key)).slice(0, 10);
+  const columns = activeTab === 'sales'
+    ? ['orderId', 'date', 'customerName', 'customerPhone', 'quantity', 'originalAmount', 'productLevelDiscount', 'productDiscountType', 'orderLevelDiscount', 'orderDiscountTypeDisplay', 'totalDiscountAmount', 'totalAmount']
+    : Object.keys(filteredRows[0] || rows[0] || {}).filter((key) => !['items'].includes(key)).slice(0, 10);
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / 10));
 
   const sheetsFor = (type: ReportType) => type === 'complete'
@@ -211,13 +213,14 @@ const Reports: React.FC = () => {
   const chartData = data.sales.charts.dailySalesTrend;
   const pieData = data.sales.charts.paymentMethodBreakdown;
   const previewTables = [
-    { title: 'Sales Transactions', rows: data.sales.rows, columns: ['orderId', 'date', 'customerName', 'customerPhone', 'quantity', 'totalAmount', 'paymentStatus'] },
+    { title: 'Sales Transactions', rows: data.sales.rows, columns: ['orderId', 'date', 'customerName', 'customerPhone', 'quantity', 'originalAmount', 'productLevelDiscount', 'productDiscountType', 'orderLevelDiscount', 'orderDiscountTypeDisplay', 'totalDiscountAmount', 'totalAmount'] },
     { title: 'Inventory Status', rows: data.inventory.rows, columns: ['productId', 'sku', 'productName', 'category', 'currentStock', 'status'] },
     { title: 'Employees', rows: data.employees.rows, columns: ['employeeId', 'employeeName', 'phone', 'email', 'status', 'totalSalesGenerated'] },
     { title: 'Customers', rows: data.customers.rows, columns: ['customerId', 'customerName', 'phone', 'createdDate', 'totalOrders', 'totalPurchaseAmount'] },
   ];
   const renderCell = (column: string, value: any) => {
-    if (column.toLowerCase().includes('amount') || column.toLowerCase().includes('value') || column.toLowerCase().includes('price') || column.toLowerCase().includes('sales') || column.toLowerCase().includes('paid') || column.toLowerCase().includes('due') || column.toLowerCase().includes('spent')) return formatCurrency(Number(value || 0));
+    if (column.toLowerCase().includes('type')) return String(flattenValue(value)).slice(0, 80);
+    if (column.toLowerCase().includes('amount') || column.toLowerCase().includes('value') || column.toLowerCase().includes('price') || column.toLowerCase().includes('sales') || column.toLowerCase().includes('paid') || column.toLowerCase().includes('due') || column.toLowerCase().includes('spent') || column.toLowerCase().includes('discount')) return formatCurrency(Number(value || 0));
     if (column.toLowerCase().includes('date') && value) return new Date(value).toLocaleString();
     return String(flattenValue(value)).slice(0, 80);
   };
@@ -282,7 +285,7 @@ const Reports: React.FC = () => {
                   {[
                     ['Total Sales', formatCurrency(data.sales.summary.totalSales), 'Total Orders', data.sales.summary.totalOrders],
                     ['Items Sold', `${data.sales.summary.totalItemsSold} units`, 'Total Paid', formatCurrency(data.sales.summary.totalPaid)],
-                    ['Total Due', formatCurrency(data.sales.summary.totalDue), 'Discount', `${data.sales.summary.totalDiscount}%`],
+                    ['Total Due', formatCurrency(data.sales.summary.totalDue), 'Discount', formatCurrency(data.sales.summary.totalDiscount)],
                     ['Inventory Value', formatCurrency(data.inventory.summary.totalInventoryValue), 'Active Employees', data.employees.summary.activeEmployees],
                     ['Total Customers', data.customers.summary.totalCustomers, 'New Customers', data.customers.summary.newCustomers],
                   ].map((row, index) => <tr key={index} className="border-t border-slate-100 even:bg-slate-50/50">{row.map((cell, cellIndex) => <td key={cellIndex} className={cn('px-5 py-3 text-sm', cellIndex % 2 === 0 ? 'font-bold text-slate-500' : 'font-black text-slate-900')}>{cell}</td>)}</tr>)}
@@ -313,7 +316,7 @@ const Reports: React.FC = () => {
                 <tr>{columns.map((column) => <th key={column} onClick={() => setSortKey(column)} className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest cursor-pointer whitespace-nowrap">{column.replace(/([A-Z])/g, ' $1')}</th>)}</tr>
               </thead>
               <tbody>
-                {pageRows.length ? pageRows.map((row: any, index: number) => <tr key={index} className="border-b border-slate-50 hover:bg-slate-50/60">{columns.map((column) => <td key={column} className="px-5 py-4 text-xs font-bold text-slate-700 whitespace-nowrap">{column.toLowerCase().includes('amount') || column.toLowerCase().includes('value') || column.toLowerCase().includes('price') || column.toLowerCase().includes('sales') || column.toLowerCase().includes('paid') || column.toLowerCase().includes('due') ? formatCurrency(Number(row[column] || 0)) : String(flattenValue(row[column])).slice(0, 80)}</td>)}</tr>) : <tr><td colSpan={columns.length || 1} className="px-5 py-12 text-center text-sm font-bold text-slate-400">No report data for this date range.</td></tr>}
+                {pageRows.length ? pageRows.map((row: any, index: number) => <tr key={index} className="border-b border-slate-50 hover:bg-slate-50/60">{columns.map((column) => <td key={column} className="px-5 py-4 text-xs font-bold text-slate-700 whitespace-nowrap">{column.toLowerCase().includes('type') ? String(flattenValue(row[column])).slice(0, 80) : column.toLowerCase().includes('amount') || column.toLowerCase().includes('value') || column.toLowerCase().includes('price') || column.toLowerCase().includes('sales') || column.toLowerCase().includes('paid') || column.toLowerCase().includes('due') || column.toLowerCase().includes('discount') ? formatCurrency(Number(row[column] || 0)) : String(flattenValue(row[column])).slice(0, 80)}</td>)}</tr>) : <tr><td colSpan={columns.length || 1} className="px-5 py-12 text-center text-sm font-bold text-slate-400">No report data for this date range.</td></tr>}
               </tbody>
             </table>
           </div>

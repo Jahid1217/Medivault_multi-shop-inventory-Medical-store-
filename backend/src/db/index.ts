@@ -136,6 +136,19 @@ const saleColumnMigrations = [
   { name: 'subtotal', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
   { name: 'tax_percentage', pgType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(5, 2) NOT NULL DEFAULT 0' },
   { name: 'tax_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'product_discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'order_discount_type', pgType: "VARCHAR(20) NOT NULL DEFAULT 'fixed'", sqliteType: "VARCHAR(20) NOT NULL DEFAULT 'fixed'" },
+  { name: 'order_discount_value', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'order_discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'total_discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+];
+
+/** Columns to add to sale line items if missing (product-level discount snapshots) */
+const saleItemColumnMigrations = [
+  { name: 'discount_type', pgType: "VARCHAR(20) NOT NULL DEFAULT 'fixed'", sqliteType: "VARCHAR(20) NOT NULL DEFAULT 'fixed'" },
+  { name: 'discount_value', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'line_total', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
 ];
 
 // CREATE TABLE statements for tables that may not exist yet
@@ -282,6 +295,15 @@ export async function ensureDatabaseSchema() {
     }
     await sqlite.query('UPDATE sales SET subtotal = total WHERE subtotal = 0 AND tax_amount = 0');
 
+    const saleItemInfo = await sqlite.query('PRAGMA table_info(sale_items)');
+    const existingSaleItemColumns = new Set(saleItemInfo.rows.map((row: any) => row.name));
+    for (const column of saleItemColumnMigrations) {
+      if (!existingSaleItemColumns.has(column.name)) {
+        await sqlite.query(`ALTER TABLE sale_items ADD COLUMN ${column.name} ${column.sqliteType}`);
+      }
+    }
+    await sqlite.query('UPDATE sale_items SET line_total = price * quantity WHERE line_total = 0');
+
     // Create tables and indexes (IF NOT EXISTS makes these safe)
     await sqlite.query(customerDeliveriesSql.sqlite);
     await sqlite.query(notificationsSql.sqlite);
@@ -318,6 +340,10 @@ export async function ensureDatabaseSchema() {
     await query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
   }
   await query('UPDATE sales SET subtotal = total WHERE subtotal = 0 AND tax_amount = 0');
+  for (const column of saleItemColumnMigrations) {
+    await query(`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS ${column.name} ${column.pgType}`);
+  }
+  await query('UPDATE sale_items SET line_total = price * quantity WHERE line_total = 0');
 
   // Create tables and performance indexes
   await query(customerDeliveriesSql.pg);

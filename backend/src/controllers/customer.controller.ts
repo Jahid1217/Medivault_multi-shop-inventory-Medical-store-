@@ -163,7 +163,9 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
     const phone = customerResult.rows[0].phone;
 
     const salesResult = await query(
-      `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, subtotal, tax_percentage, tax_amount, total, profit, created_at
+      `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, subtotal,
+              product_discount_amount, order_discount_type, order_discount_value, order_discount_amount,
+              total_discount_amount, tax_percentage, tax_amount, total, profit, created_at
        FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC`,
       [shopId, phone]
     );
@@ -171,7 +173,7 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
     const sales = await Promise.all(
       salesResult.rows.map(async (row: any) => {
         const itemsResult = await query(
-          'SELECT medicine_id, name, quantity, price FROM sale_items WHERE sale_id = $1',
+          'SELECT medicine_id, name, quantity, price, discount_type, discount_value, discount_amount, line_total FROM sale_items WHERE sale_id = $1',
           [row.id]
         );
         return {
@@ -182,6 +184,11 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
           employeeName: row.employee_name,
           paymentMethod: row.payment_method,
           subtotal: Number(row.subtotal || row.total || 0),
+          productDiscountAmount: Number(row.product_discount_amount || 0),
+          orderDiscountType: row.order_discount_type || 'fixed',
+          orderDiscountValue: Number(row.order_discount_value || 0),
+          orderDiscountAmount: Number(row.order_discount_amount || 0),
+          totalDiscountAmount: Number(row.total_discount_amount || 0),
           taxPercentage: Number(row.tax_percentage || 0),
           taxAmount: Number(row.tax_amount || 0),
           total: Number(row.total),
@@ -192,6 +199,10 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
             name: item.name,
             quantity: item.quantity,
             price: Number(item.price),
+            discountType: item.discount_type || 'fixed',
+            discountValue: Number(item.discount_value || 0),
+            discountAmount: Number(item.discount_amount || 0),
+            lineTotal: Number(item.line_total || Number(item.price || 0) * Number(item.quantity || 0)),
           })),
         };
       })

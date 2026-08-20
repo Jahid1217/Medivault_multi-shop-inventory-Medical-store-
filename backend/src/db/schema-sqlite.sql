@@ -97,6 +97,11 @@ CREATE TABLE IF NOT EXISTS sales (
   employee_name VARCHAR(255),
   payment_method VARCHAR(20),
   subtotal DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  product_discount_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  order_discount_type VARCHAR(20) NOT NULL DEFAULT 'fixed',
+  order_discount_value DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  order_discount_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  total_discount_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
   tax_percentage DECIMAL(5, 2) NOT NULL DEFAULT 0,
   tax_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
   total DECIMAL(12, 2) NOT NULL DEFAULT 0,
@@ -111,7 +116,11 @@ CREATE TABLE IF NOT EXISTS sale_items (
   medicine_id TEXT NOT NULL,
   name VARCHAR(255) NOT NULL,
   quantity INTEGER NOT NULL,
-  price DECIMAL(12, 2) NOT NULL
+  price DECIMAL(12, 2) NOT NULL,
+  discount_type VARCHAR(20) NOT NULL DEFAULT 'fixed',
+  discount_value DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  discount_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  line_total DECIMAL(12, 2) NOT NULL DEFAULT 0
 );
 
 -- Purchase records table

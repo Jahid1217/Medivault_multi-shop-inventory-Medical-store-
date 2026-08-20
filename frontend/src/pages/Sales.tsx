@@ -217,6 +217,7 @@ const Sales: React.FC = () => {
                     <td className="px-8 py-6">
                       <div className="flex flex-col">
                         <span className="text-sm font-black text-gray-900">{formatCurrency(sale.total)}</span>
+                        {(sale.totalDiscountAmount || 0) > 0 && <span className="text-[10px] text-rose-600 font-bold uppercase tracking-widest">Discount: {formatCurrency(sale.totalDiscountAmount || 0)}</span>}
                         <span className="text-[10px] text-green-600 font-bold uppercase tracking-widest">Profit: {formatCurrency(sale.profit)}</span>
                       </div>
                     </td>
@@ -250,6 +251,7 @@ const Sales: React.FC = () => {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-black text-gray-900">{formatCurrency(sale.total)}</p>
+                    {(sale.totalDiscountAmount || 0) > 0 && <p className="text-[10px] text-rose-600 font-bold uppercase tracking-widest">Discount: {formatCurrency(sale.totalDiscountAmount || 0)}</p>}
                     <p className="text-[10px] text-green-600 font-bold uppercase tracking-widest">Profit: {formatCurrency(sale.profit)}</p>
                   </div>
                 </div>

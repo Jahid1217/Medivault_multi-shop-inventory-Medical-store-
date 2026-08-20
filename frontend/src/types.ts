@@ -128,6 +128,10 @@ export interface SaleItem {
   name: string;
   quantity: number;
   price: number;
+  discountType?: 'percent' | 'fixed';
+  discountValue?: number;
+  discountAmount?: number;
+  lineTotal?: number;
 }
 
 /** Completed sale transaction with line items */
@@ -142,6 +146,11 @@ export interface Sale {
   paymentMethod?: string;
   items: SaleItem[];
   subtotal?: number;
+  productDiscountAmount?: number;
+  orderDiscountType?: 'percent' | 'fixed';
+  orderDiscountValue?: number;
+  orderDiscountAmount?: number;
+  totalDiscountAmount?: number;
   taxPercentage?: number;
   taxAmount?: number;
   total: number;

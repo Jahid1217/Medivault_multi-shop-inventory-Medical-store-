@@ -23,7 +23,7 @@ import { api } from '../lib/apiClient';
 import { Medicine, SaleItem, Customer } from '../types';
 import {
   Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, CheckCircle,
-  Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List
+  Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List, Percent, BadgeDollarSign
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import jsPDF from 'jspdf';
@@ -36,6 +36,12 @@ import LoadingScreen from '../components/LoadingScreen';
 const digitsOnly = (value: string) => value.replace(/\D/g, '');
 const customerNameCharsOnly = (value: string) => value.replace(/[^\p{L}\s'.-]/gu, '');
 const receiptCurrency = (amount: number) => `Tk ${amount.toFixed(2)}`;
+const roundMoney = (amount: number) => Math.round(amount * 100) / 100;
+const discountAmountFor = (base: number, type: 'percent' | 'fixed' = 'fixed', value = 0) => {
+  const safeValue = Number.isFinite(value) ? Math.max(0, value) : 0;
+  const discount = type === 'percent' ? base * Math.min(safeValue, 100) / 100 : Math.min(safeValue, base);
+  return roundMoney(discount);
+};
 
 const POS: React.FC = () => {
   const { shop, user, refreshProfile } = useAuth();
@@ -58,6 +64,8 @@ const POS: React.FC = () => {
   const [customers, setCustomers] = useState<Customer[]>([]);    // Customer directory (for phone lookup)
   const [isCartOpen, setIsCartOpen] = useState(false);           // Mobile cart overlay
   const [taxInput, setTaxInput] = useState('0');                 // Shop-wide tax percentage
+  const [orderDiscountType, setOrderDiscountType] = useState<'percent' | 'fixed'>('fixed');
+  const [orderDiscountValue, setOrderDiscountValue] = useState(0);
   // Grid vs Row view, persisted in localStorage
   const [viewMode, setViewMode] = useState<'grid' | 'row'>(() => {
     try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
@@ -132,6 +140,9 @@ const POS: React.FC = () => {
 
       divider(true);
       row('Subtotal', receiptCurrency(subtotal), 9, 'bold');
+      if (productDiscountAmount > 0) row('Product Discount', `-${receiptCurrency(productDiscountAmount)}`, 8);
+      if (orderDiscountAmount > 0) row(`Order Discount (${orderDiscountType === 'percent' ? `${orderDiscountValue}%` : 'Fixed'})`, `-${receiptCurrency(orderDiscountAmount)}`, 8);
+      if (totalDiscountAmount > 0) row('Discounted Subtotal', receiptCurrency(discountedSubtotal), 8, 'bold');
       if (taxPercentage > 0) row(`Tax (${taxPercentage}%)`, receiptCurrency(taxAmount), 8);
       row('Total', receiptCurrency(total), 11, 'bold');
       y += 6;
@@ -193,6 +204,14 @@ const POS: React.FC = () => {
     const [whole, ...decimalParts] = sanitized.split('.');
     const next = decimalParts.length > 0 ? `${whole}.${decimalParts.join('').slice(0, 2)}` : whole;
     setTaxInput(next);
+  };
+
+  const numericDiscountValue = (value: string, type: 'percent' | 'fixed', baseAmount: number) => {
+    const sanitized = value.replace(/[^\d.]/g, '');
+    const [whole, ...decimalParts] = sanitized.split('.');
+    const parsed = Number(decimalParts.length > 0 ? `${whole}.${decimalParts.join('').slice(0, 2)}` : whole);
+    if (!Number.isFinite(parsed)) return 0;
+    return type === 'percent' ? Math.min(parsed, 100) : Math.min(parsed, baseAmount);
   };
 
   const saveTaxPercentage = async () => {
@@ -309,15 +328,44 @@ const POS: React.FC = () => {
     }));
   };
 
+  const updateItemDiscountType = (medicineId: string, discountType: 'percent' | 'fixed') => {
+    setCart(prev => prev.map(item => {
+      if (item.medicineId !== medicineId) return item;
+      const lineOriginalTotal = item.price * item.quantity;
+      return { ...item, discountType, discountValue: Math.min(item.discountValue || 0, discountType === 'percent' ? 100 : lineOriginalTotal) };
+    }));
+  };
+
+  const updateItemDiscountValue = (medicineId: string, raw: string) => {
+    setCart(prev => prev.map(item => {
+      if (item.medicineId !== medicineId) return item;
+      const discountType = item.discountType || 'fixed';
+      return { ...item, discountType, discountValue: numericDiscountValue(raw, discountType, item.price * item.quantity) };
+    }));
+  };
+
   /** Removes an item from the cart entirely */
   const removeFromCart = (medicineId: string) => { setCart(prev => prev.filter(item => item.medicineId !== medicineId)); };
 
   /** Cart subtotal: sum of (unit price × quantity) for all items */
-  const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const cartWithDiscounts = cart.map((item) => {
+    const lineOriginalTotal = roundMoney(item.price * item.quantity);
+    const discountType = item.discountType || 'fixed';
+    const rawDiscountValue = item.discountValue || 0;
+    const discountValue = discountType === 'percent' ? Math.min(rawDiscountValue, 100) : Math.min(rawDiscountValue, lineOriginalTotal);
+    const discountAmount = discountAmountFor(lineOriginalTotal, discountType, discountValue);
+    return { ...item, discountType, discountValue, discountAmount, lineTotal: roundMoney(lineOriginalTotal - discountAmount) };
+  });
+  const subtotal = roundMoney(cartWithDiscounts.reduce((sum, item) => sum + (item.price * item.quantity), 0));
+  const productDiscountAmount = roundMoney(cartWithDiscounts.reduce((sum, item) => sum + (item.discountAmount || 0), 0));
+  const afterProductDiscount = roundMoney(subtotal - productDiscountAmount);
+  const orderDiscountAmount = discountAmountFor(afterProductDiscount, orderDiscountType, orderDiscountValue);
+  const totalDiscountAmount = roundMoney(productDiscountAmount + orderDiscountAmount);
+  const discountedSubtotal = roundMoney(afterProductDiscount - orderDiscountAmount);
   const taxInputPercentage = taxInput.trim() === '' ? 0 : Number(taxInput);
   const taxPercentage = isAdmin && Number.isFinite(taxInputPercentage) ? taxInputPercentage : Number(shop?.taxPercentage || 0);
-  const taxAmount = Math.round((subtotal * taxPercentage / 100) * 100) / 100;
-  const total = Math.round((subtotal + taxAmount) * 100) / 100;
+  const taxAmount = roundMoney(discountedSubtotal * taxPercentage / 100);
+  const total = roundMoney(discountedSubtotal + taxAmount);
 
 /**
    * Processes the checkout — sends cart data to the backend.
@@ -332,7 +380,14 @@ const POS: React.FC = () => {
         const taxSaved = await saveTaxPercentage();
         if (!taxSaved) return;
       }
-      await api.post('/sales/checkout', { items: cart, customerName, customerPhone, paymentMethod });
+      await api.post('/sales/checkout', {
+        items: cartWithDiscounts,
+        customerName,
+        customerPhone,
+        paymentMethod,
+        orderDiscountType,
+        orderDiscountValue,
+      });
       setSuccess(true);
       setShowPrintModal(true);
       // Refresh medicines to get updated stock
@@ -346,7 +401,7 @@ const POS: React.FC = () => {
   };
 
 /** Resets the entire order state for a new transaction */
-  const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); };
+  const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); setOrderDiscountType('fixed'); setOrderDiscountValue(0); };
 
   // --------------------------------------------------------------
   // Medicine Filtering
@@ -421,16 +476,26 @@ const POS: React.FC = () => {
       <div className={cn("w-full lg:w-[26rem] flex flex-col bg-white rounded-[2.5rem] border border-gray-100 shadow-sm shadow-gray-200/50 overflow-hidden transition-all duration-500", isCartOpen ? "flex fixed inset-0 z-[60] m-4 lg:relative lg:inset-auto lg:m-0" : "hidden lg:flex")}>
         <div className="p-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
           <div className="flex items-center gap-3"><div className="w-10 h-10 bg-blue-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-blue-200"><ShoppingCart size={20} /></div><div><h3 className="text-lg font-black text-gray-900 tracking-tight">Order Summary</h3><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{cart.length} items in cart</p></div></div>
-          <div className="flex items-center gap-2">{cart.length > 0 && (<button onClick={() => setCart([])} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Clear Cart"><Trash2 size={20} /></button>)}<button onClick={() => setIsCartOpen(false)} className="p-2 text-gray-400 hover:bg-gray-100 rounded-xl lg:hidden"><X size={20} /></button></div>
+          <div className="flex items-center gap-2">{cart.length > 0 && (<button onClick={() => { setCart([]); setOrderDiscountType('fixed'); setOrderDiscountValue(0); }} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Clear Cart"><Trash2 size={20} /></button>)}<button onClick={() => setIsCartOpen(false)} className="p-2 text-gray-400 hover:bg-gray-100 rounded-xl lg:hidden"><X size={20} /></button></div>
         </div>
         <div className="flex-1 overflow-y-auto p-6 space-y-4 scrollbar-hide">
           <AnimatePresence mode="popLayout">
-            {cart.map((item) => (
-              <motion.div layout initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} key={item.medicineId} className="flex items-center gap-4 p-3 rounded-2xl bg-gray-50/50 border border-transparent hover:border-gray-100 hover:bg-white transition-all group">
-                <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-blue-600 border border-gray-100 group-hover:shadow-md"><Package size={20} /></div>
-                <div className="flex-1 min-w-0"><h5 className="text-sm font-bold text-gray-900 truncate">{item.name}</h5><p className="text-xs text-gray-400 font-medium">{formatCurrency(item.price)} / unit</p></div>
-                <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-gray-100 shadow-sm"><button onClick={() => updateCartQuantity(item.medicineId, -1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Minus size={14} /></button><input type="number" min="1" value={item.quantity || ''} onChange={(e) => setCartQuantity(item.medicineId, e.target.value)} onBlur={() => commitCartQuantity(item.medicineId)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} className="text-sm font-black w-10 text-center text-gray-900 bg-transparent outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" /><button onClick={() => updateCartQuantity(item.medicineId, 1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Plus size={14} /></button></div>
-                <button onClick={() => removeFromCart(item.medicineId)} className="p-2 text-gray-300 hover:text-red-600 transition-colors"><X size={18} /></button>
+            {cartWithDiscounts.map((item) => (
+              <motion.div layout initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} key={item.medicineId} className="p-3 rounded-2xl bg-gray-50/50 border border-transparent hover:border-gray-100 hover:bg-white transition-all group space-y-3">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-blue-600 border border-gray-100 group-hover:shadow-md"><Package size={20} /></div>
+                  <div className="flex-1 min-w-0"><h5 className="text-sm font-bold text-gray-900 truncate">{item.name}</h5><p className="text-xs text-gray-400 font-medium">{formatCurrency(item.price)} / unit</p></div>
+                  <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-gray-100 shadow-sm"><button onClick={() => updateCartQuantity(item.medicineId, -1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Minus size={14} /></button><input type="number" min="1" value={item.quantity || ''} onChange={(e) => setCartQuantity(item.medicineId, e.target.value)} onBlur={() => commitCartQuantity(item.medicineId)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} className="text-sm font-black w-10 text-center text-gray-900 bg-transparent outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" /><button onClick={() => updateCartQuantity(item.medicineId, 1)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all active:scale-90"><Plus size={14} /></button></div>
+                  <button onClick={() => removeFromCart(item.medicineId)} className="p-2 text-gray-300 hover:text-red-600 transition-colors"><X size={18} /></button>
+                </div>
+                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+                  <div className="flex items-center bg-white border border-gray-100 rounded-xl p-1">
+                    <button onClick={() => updateItemDiscountType(item.medicineId, 'fixed')} className={cn("w-8 h-8 flex items-center justify-center rounded-lg transition-all", item.discountType === 'fixed' ? "bg-blue-600 text-white" : "text-gray-400 hover:text-blue-600")} title="Fixed discount"><BadgeDollarSign size={14} /></button>
+                    <button onClick={() => updateItemDiscountType(item.medicineId, 'percent')} className={cn("w-8 h-8 flex items-center justify-center rounded-lg transition-all", item.discountType === 'percent' ? "bg-blue-600 text-white" : "text-gray-400 hover:text-blue-600")} title="Percentage discount"><Percent size={14} /></button>
+                  </div>
+                  <input type="number" min="0" max={item.discountType === 'percent' ? 100 : item.price * item.quantity} step="0.01" value={item.discountValue || ''} onChange={(e) => updateItemDiscountValue(item.medicineId, e.target.value)} placeholder="Discount" className="min-w-0 px-3 py-2 bg-white border border-gray-100 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                  <div className="text-right"><p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Net</p><p className="text-xs font-black text-gray-900">{formatCurrency(item.lineTotal || 0)}</p></div>
+                </div>
               </motion.div>
             ))}
           </AnimatePresence>
@@ -443,6 +508,19 @@ const POS: React.FC = () => {
           </div>
           <div className="space-y-2 px-2">
             <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Subtotal</span><span className="text-gray-900">{formatCurrency(subtotal)}</span></div>
+            {productDiscountAmount > 0 && <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Product Discount</span><span className="text-rose-600">-{formatCurrency(productDiscountAmount)}</span></div>}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Order Discount</span><span className="text-rose-600">-{formatCurrency(orderDiscountAmount)}</span></div>
+              <div className="grid grid-cols-[auto_1fr] gap-2">
+                <div className="flex items-center bg-white border border-gray-100 rounded-xl p-1">
+                  <button onClick={() => { setOrderDiscountType('fixed'); setOrderDiscountValue(Math.min(orderDiscountValue, afterProductDiscount)); }} className={cn("w-8 h-8 flex items-center justify-center rounded-lg transition-all", orderDiscountType === 'fixed' ? "bg-blue-600 text-white" : "text-gray-400 hover:text-blue-600")} title="Fixed order discount"><BadgeDollarSign size={14} /></button>
+                  <button onClick={() => { setOrderDiscountType('percent'); setOrderDiscountValue(Math.min(orderDiscountValue, 100)); }} className={cn("w-8 h-8 flex items-center justify-center rounded-lg transition-all", orderDiscountType === 'percent' ? "bg-blue-600 text-white" : "text-gray-400 hover:text-blue-600")} title="Percentage order discount"><Percent size={14} /></button>
+                </div>
+                <input type="number" min="0" max={orderDiscountType === 'percent' ? 100 : afterProductDiscount} step="0.01" value={orderDiscountValue || ''} onChange={(e) => setOrderDiscountValue(numericDiscountValue(e.target.value, orderDiscountType, afterProductDiscount))} placeholder="Order discount" className="min-w-0 px-3 py-2 bg-white border border-gray-100 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+              </div>
+            </div>
+            {totalDiscountAmount > 0 && <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Total Discount</span><span className="text-rose-600">-{formatCurrency(totalDiscountAmount)}</span></div>}
+            <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest"><span>Discounted Subtotal</span><span className="text-gray-900">{formatCurrency(discountedSubtotal)}</span></div>
             <div className="flex items-center justify-between gap-3 text-xs font-bold text-gray-400 uppercase tracking-widest">
               <div className="flex items-center gap-2">
                 <span>Tax</span>
@@ -478,8 +556,8 @@ const POS: React.FC = () => {
         <div ref={receiptRef} className="p-8 text-black font-mono text-sm w-[300px] bg-white" style={{ color: '#000000', backgroundColor: '#ffffff' }}>
           <div className="text-center mb-6"><div className="flex justify-center mb-2"><div className="w-12 h-12 bg-black text-white rounded-xl flex items-center justify-center" style={{ backgroundColor: '#000000', color: '#ffffff' }}><Receipt size={24} /></div></div><h2 className="text-xl font-black uppercase tracking-tight" style={{ color: '#000000' }}>{shop?.name}</h2><p className="text-[10px] mt-1" style={{ color: '#4b5563' }}>{shop?.address || 'Pharmacy Management System'}</p><p className="text-[10px]" style={{ color: '#4b5563' }}>Tel: {customerPhone || 'N/A'}</p></div>
           <div className="py-3 mb-4 space-y-1" style={{ borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Date:</span><span>{new Date().toLocaleString()}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Cashier:</span><span>{user?.name}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Customer:</span><span>{customerName || 'Guest'}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Payment:</span><span className="uppercase">{paymentMethod}</span></div></div>
-          <table className="w-full mb-6"><thead><tr className="text-left text-[10px] font-bold uppercase" style={{ borderBottom: '1px solid #e5e7eb' }}><th className="pb-2">Item</th><th className="pb-2 text-right">Qty</th><th className="pb-2 text-right">Price</th></tr></thead><tbody className="text-[10px]">{cart.map(item => (<tr key={item.medicineId}><td className="py-2 font-medium">{item.name}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatCurrency(item.price)}</td></tr>))}</tbody></table>
-          <div className="pt-4 space-y-2" style={{ borderTop: '2px dashed #e5e7eb' }}><div className="flex justify-between text-xs"><span className="font-bold uppercase">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{taxPercentage > 0 && (<div className="flex justify-between text-xs"><span className="font-bold uppercase">Tax ({taxPercentage}%)</span><span>{formatCurrency(taxAmount)}</span></div>)}<div className="flex justify-between text-lg font-black uppercase tracking-tighter" style={{ color: '#2563eb' }}><span>Total</span><span>{formatCurrency(total)}</span></div></div>
+          <table className="w-full mb-6"><thead><tr className="text-left text-[10px] font-bold uppercase" style={{ borderBottom: '1px solid #e5e7eb' }}><th className="pb-2">Item</th><th className="pb-2 text-right">Qty</th><th className="pb-2 text-right">Net</th></tr></thead><tbody className="text-[10px]">{cartWithDiscounts.map(item => (<tr key={item.medicineId}><td className="py-2 font-medium">{item.name}{(item.discountAmount || 0) > 0 && <span className="block text-[8px]" style={{ color: '#6b7280' }}>Disc: {item.discountType === 'percent' ? `${item.discountValue}%` : formatCurrency(item.discountValue || 0)}</span>}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatCurrency(item.lineTotal || 0)}</td></tr>))}</tbody></table>
+          <div className="pt-4 space-y-2" style={{ borderTop: '2px dashed #e5e7eb' }}><div className="flex justify-between text-xs"><span className="font-bold uppercase">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{productDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Product Discount</span><span>-{formatCurrency(productDiscountAmount)}</span></div>}{orderDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Order Discount</span><span>-{formatCurrency(orderDiscountAmount)}</span></div>}{totalDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Discounted Subtotal</span><span>{formatCurrency(discountedSubtotal)}</span></div>}{taxPercentage > 0 && (<div className="flex justify-between text-xs"><span className="font-bold uppercase">Tax ({taxPercentage}%)</span><span>{formatCurrency(taxAmount)}</span></div>)}<div className="flex justify-between text-lg font-black uppercase tracking-tighter" style={{ color: '#2563eb' }}><span>Total</span><span>{formatCurrency(total)}</span></div></div>
           <div className="text-center mt-10 space-y-1"><p className="text-[10px] font-bold uppercase tracking-widest">Thank you for your visit!</p><p className="text-[8px]" style={{ color: '#6b7280' }}>Medicines once sold cannot be returned.</p><div className="mt-4 pt-4" style={{ borderTop: '1px solid #f3f4f6' }}><p className="text-[8px] italic" style={{ color: '#9ca3af' }}>Powered by MediVault</p></div></div>
         </div>
       </div>
