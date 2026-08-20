@@ -35,6 +35,7 @@ import purchaseRoutes from './routes/purchase.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import deliveryRoutes from './routes/delivery.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
+import reportRoutes from './routes/report.routes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -99,6 +100,7 @@ app.use('/api/purchase-records', purchaseRoutes); // Purchase history
 app.use('/api/dashboard', dashboardRoutes);       // Dashboard stats and aggregations
 app.use('/api/deliveries', deliveryRoutes);       // Delivery scheduling
 app.use('/api/notifications', notificationRoutes); // In-app notifications
+app.use('/api/reports', reportRoutes);             // Business reports
 
 // --------------------------------------------------------------
 // Error Handling

@@ -72,6 +72,7 @@ const Layout: React.FC = () => {
     { name: 'Sales History', path: '/sales', icon: History },
     { name: 'Customers', path: '/customers', icon: Users },
     { name: 'Deliveries', path: '/deliveries', icon: Truck },
+    { name: 'Reports', path: '/reports', icon: TrendingUp },
     { name: 'Employees', path: '/employees', icon: UserCircle, adminOnly: true },
     { name: 'Audit Records', path: '/audit-logs', icon: ClipboardList, adminOnly: true },
     { name: 'Profile', path: '/profile', icon: UserCircle },
