@@ -220,6 +220,135 @@ function reportTables(data: any) {
   };
 }
 
+type ExportReportType = 'complete' | 'sales' | 'inventory' | 'employees' | 'customers';
+
+function selectedReportType(req: AuthRequest): ExportReportType {
+  const raw = String(req.query.reportType || req.query.report || 'complete').toLowerCase();
+  if (['sales', 'inventory', 'employees', 'customers', 'complete'].includes(raw)) {
+    return raw as ExportReportType;
+  }
+  return 'complete';
+}
+
+function reportTitle(type: ExportReportType) {
+  const titles: Record<ExportReportType, string> = {
+    complete: 'Complete Business Report',
+    sales: 'Sales Report',
+    inventory: 'Inventory Report',
+    employees: 'Employee Report',
+    customers: 'Customer Report',
+  };
+  return titles[type];
+}
+
+function reportFilenamePart(type: ExportReportType) {
+  const names: Record<ExportReportType, string> = {
+    complete: 'Complete_Business_Report',
+    sales: 'Sales_Report',
+    inventory: 'Inventory_Report',
+    employees: 'Employee_Report',
+    customers: 'Customer_Report',
+  };
+  return names[type];
+}
+
+function selectedSummaryRows(data: any, type: ExportReportType) {
+  if (type === 'complete') return summaryExportRows(data);
+  return summaryExportRows(data).filter((row) => row.category.toLowerCase() === (type === 'employees' ? 'employees' : type));
+}
+
+function selectedSummaryCards(data: any, type: ExportReportType) {
+  const cards: Record<ExportReportType, [string, string][]> = {
+    complete: [
+      ['Total Sales', displayMoney(data.sales.summary.totalSales)],
+      ['Total Orders', String(data.sales.summary.totalOrders)],
+      ['Items Sold', String(data.sales.summary.totalItemsSold)],
+      ['Total Paid', displayMoney(data.sales.summary.totalPaid)],
+      ['Total Due', displayMoney(data.sales.summary.totalDue)],
+      ['Inventory Value', displayMoney(data.inventory.summary.totalInventoryValue)],
+      ['Active Employees', String(data.employees.summary.activeEmployees)],
+      ['Total Customers', String(data.customers.summary.totalCustomers)],
+    ],
+    sales: [
+      ['Total Sales', displayMoney(data.sales.summary.totalSales)],
+      ['Total Orders', String(data.sales.summary.totalOrders)],
+      ['Items Sold', String(data.sales.summary.totalItemsSold)],
+      ['Total Paid', displayMoney(data.sales.summary.totalPaid)],
+      ['Total Due', displayMoney(data.sales.summary.totalDue)],
+      ['Average Order', displayMoney(data.sales.summary.averageOrderValue)],
+    ],
+    inventory: [
+      ['Total Products', String(data.inventory.summary.totalProducts)],
+      ['Total Stock Qty', String(data.inventory.summary.totalStockQuantity)],
+      ['Inventory Value', displayMoney(data.inventory.summary.totalInventoryValue)],
+      ['Low Stock Items', String(data.inventory.summary.lowStockItems)],
+      ['Out of Stock Items', String(data.inventory.summary.outOfStockItems)],
+    ],
+    employees: [
+      ['Total Employees', String(data.employees.summary.totalEmployees)],
+      ['Active Employees', String(data.employees.summary.activeEmployees)],
+      ['Employee Sales', displayMoney(data.employees.summary.totalSalesByEmployees)],
+      ['Top Employee', data.employees.summary.topPerformingEmployee || 'N/A'],
+    ],
+    customers: [
+      ['Total Customers', String(data.customers.summary.totalCustomers)],
+      ['New Customers', String(data.customers.summary.newCustomers)],
+      ['Returning Customers', String(data.customers.summary.returningCustomers)],
+      ['Customer Sales', displayMoney(data.customers.summary.totalCustomerSales)],
+      ['Customer Due', displayMoney(data.customers.summary.totalCustomerDue)],
+      ['Top Customer', data.customers.summary.topCustomerBySales || 'N/A'],
+    ],
+  };
+  return cards[type];
+}
+
+function excelReportSections(type: ExportReportType, tables: ReturnType<typeof reportTables>) {
+  const sections = {
+    summary: {
+      name: 'Summary',
+      columns: [
+        { header: 'Metric Category', key: 'category', width: 20 },
+        { header: 'Metric Name', key: 'metric', width: 24 },
+        { header: 'Current Value', key: 'currentValue', width: 18 },
+        { header: 'Previous Period Value', key: 'previousPeriodValue', width: 22 },
+        { header: 'Variance (%)', key: 'variance', width: 14 },
+        { header: 'Status', key: 'status', width: 14 },
+      ],
+      rows: tables.summary,
+    },
+    sales: {
+      name: 'Sales Details',
+      columns: [
+        { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Total Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
+      ],
+      rows: tables.sales,
+    },
+    inventory: {
+      name: 'Inventory Report',
+      columns: [
+        { header: 'Product ID', key: 'productId', width: 22 }, { header: 'SKU', key: 'sku', width: 18 }, { header: 'Product Name', key: 'productName', width: 30 }, { header: 'Category', key: 'category', width: 18 }, { header: 'Current Stock', key: 'currentStock', width: 14 }, { header: 'Reorder Level', key: 'reorderLevel', width: 14 }, { header: 'Status', key: 'status', width: 16 }, { header: 'Last Updated', key: 'lastUpdated', width: 18 },
+      ],
+      rows: tables.inventory,
+    },
+    employees: {
+      name: 'Employees',
+      columns: [
+        { header: 'Employee ID', key: 'employeeId', width: 22 }, { header: 'Employee Name', key: 'employeeName', width: 22 }, { header: 'Phone', key: 'phone', width: 18 }, { header: 'Email', key: 'email', width: 28 }, { header: 'Role', key: 'role', width: 14 }, { header: 'Status', key: 'status', width: 14 }, { header: 'Hire Date', key: 'hireDate', width: 22 }, { header: 'Department', key: 'department', width: 16 }, { header: 'Orders Handled', key: 'ordersHandled', width: 16 }, { header: 'Total Sales', key: 'totalSalesGenerated', width: 16, style: { numFmt: '$#,##0.00' } },
+      ],
+      rows: tables.employees,
+    },
+    customers: {
+      name: 'Customers',
+      columns: [
+        { header: 'Customer ID', key: 'customerId', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Phone', key: 'phone', width: 18 }, { header: 'Address', key: 'address', width: 30 }, { header: 'Email', key: 'email', width: 24 }, { header: 'Total Purchases', key: 'totalPurchases', width: 16 }, { header: 'Total Spent', key: 'totalSpent', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Created Date', key: 'createdDate', width: 22 }, { header: 'Last Purchase Date', key: 'lastPurchaseDate', width: 22 },
+      ],
+      rows: tables.customers,
+    },
+  };
+  if (type === 'complete') return [sections.summary, sections.sales, sections.inventory, sections.employees, sections.customers];
+  return [{ ...sections.summary, rows: tables.summary }, sections[type]];
+}
+
 async function buildReportData(req: AuthRequest) {
     const shopId = req.user!.shop_id;
     const range = rangeFromQuery(req);
@@ -533,35 +662,19 @@ function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Partial<Exc
 export async function exportExcelReport(req: AuthRequest, res: Response) {
   try {
     const data = await buildReportData(req);
-    const tables = reportTables(data);
+    const type = selectedReportType(req);
+    const tables = { ...reportTables(data), summary: selectedSummaryRows(data, type) };
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'MediVault';
     workbook.created = new Date();
 
-    addSheet(workbook, 'Summary', [
-      { header: 'Metric Category', key: 'category', width: 20 },
-      { header: 'Metric Name', key: 'metric', width: 24 },
-      { header: 'Current Value', key: 'currentValue', width: 18 },
-      { header: 'Previous Period Value', key: 'previousPeriodValue', width: 22 },
-      { header: 'Variance (%)', key: 'variance', width: 14 },
-      { header: 'Status', key: 'status', width: 14 },
-    ], tables.summary);
-    addSheet(workbook, 'Sales Details', [
-      { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Total Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
-    ], tables.sales);
-    addSheet(workbook, 'Inventory Report', [
-      { header: 'Product ID', key: 'productId', width: 22 }, { header: 'SKU', key: 'sku', width: 18 }, { header: 'Product Name', key: 'productName', width: 30 }, { header: 'Category', key: 'category', width: 18 }, { header: 'Current Stock', key: 'currentStock', width: 14 }, { header: 'Reorder Level', key: 'reorderLevel', width: 14 }, { header: 'Status', key: 'status', width: 16 }, { header: 'Last Updated', key: 'lastUpdated', width: 18 },
-    ], tables.inventory);
-    addSheet(workbook, 'Employees', [
-      { header: 'Employee ID', key: 'employeeId', width: 22 }, { header: 'Employee Name', key: 'employeeName', width: 22 }, { header: 'Phone', key: 'phone', width: 18 }, { header: 'Email', key: 'email', width: 28 }, { header: 'Role', key: 'role', width: 14 }, { header: 'Status', key: 'status', width: 14 }, { header: 'Hire Date', key: 'hireDate', width: 22 }, { header: 'Department', key: 'department', width: 16 }, { header: 'Orders Handled', key: 'ordersHandled', width: 16 }, { header: 'Total Sales', key: 'totalSalesGenerated', width: 16, style: { numFmt: '$#,##0.00' } },
-    ], tables.employees);
-    addSheet(workbook, 'Customers', [
-      { header: 'Customer ID', key: 'customerId', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Phone', key: 'phone', width: 18 }, { header: 'Address', key: 'address', width: 30 }, { header: 'Email', key: 'email', width: 24 }, { header: 'Total Purchases', key: 'totalPurchases', width: 16 }, { header: 'Total Spent', key: 'totalSpent', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Created Date', key: 'createdDate', width: 22 }, { header: 'Last Purchase Date', key: 'lastPurchaseDate', width: 22 },
-    ], tables.customers);
+    for (const section of excelReportSections(type, tables)) {
+      addSheet(workbook, section.name, section.columns, section.rows);
+    }
 
     const buffer = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="Business_Report_${filenameRange(data)}.xlsx"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${reportFilenamePart(type)}_${filenameRange(data)}.xlsx"`);
     return res.send(Buffer.from(buffer));
   } catch (error: any) {
     console.error('ExportExcelReport error:', error);
@@ -643,9 +756,65 @@ function drawPdfTable(doc: PDFKit.PDFDocument, title: string, rows: any[], colum
   }
 }
 
+function pdfReportSections(type: ExportReportType, tables: ReturnType<typeof reportTables>) {
+  const sections = {
+    sales: {
+      title: 'Sales Report',
+      rows: tables.sales,
+      columns: [
+        { key: 'orderId', label: 'Order ID', width: 76 },
+        { key: 'date', label: 'Date', width: 82 },
+        { key: 'customerName', label: 'Customer', width: 90 },
+        { key: 'customerPhone', label: 'Phone', width: 75 },
+        { key: 'quantity', label: 'Qty', width: 35 },
+        { key: 'totalAmount', label: 'Total', width: 62, money: true },
+        { key: 'paymentStatus', label: 'Status', width: 65 },
+      ],
+    },
+    inventory: {
+      title: 'Inventory Report',
+      rows: tables.inventory,
+      columns: [
+        { key: 'productId', label: 'Product ID', width: 80 },
+        { key: 'sku', label: 'SKU', width: 60 },
+        { key: 'productName', label: 'Product', width: 110 },
+        { key: 'category', label: 'Category', width: 70 },
+        { key: 'currentStock', label: 'Qty', width: 45 },
+        { key: 'status', label: 'Status', width: 80 },
+      ],
+    },
+    employees: {
+      title: 'Employee Report',
+      rows: tables.employees,
+      columns: [
+        { key: 'employeeId', label: 'Employee ID', width: 80 },
+        { key: 'employeeName', label: 'Name', width: 95 },
+        { key: 'email', label: 'Email', width: 130 },
+        { key: 'status', label: 'Status', width: 60 },
+        { key: 'totalSalesGenerated', label: 'Sales', width: 75, money: true },
+      ],
+    },
+    customers: {
+      title: 'Customer Report',
+      rows: tables.customers,
+      columns: [
+        { key: 'customerId', label: 'Customer ID', width: 80 },
+        { key: 'customerName', label: 'Name', width: 95 },
+        { key: 'phone', label: 'Phone', width: 85 },
+        { key: 'totalPurchases', label: 'Orders', width: 55 },
+        { key: 'totalSpent', label: 'Spent', width: 75, money: true },
+        { key: 'createdDate', label: 'Created', width: 95 },
+      ],
+    },
+  };
+  if (type === 'complete') return [sections.sales, sections.inventory, sections.employees, sections.customers];
+  return [sections[type]];
+}
+
 export async function exportPdfReport(req: AuthRequest, res: Response) {
   try {
     const data = await buildReportData(req);
+    const type = selectedReportType(req);
     const tables = reportTables(data);
     const doc = new PDFDocument({ size: 'A4', margin: 50, autoFirstPage: true, bufferPages: true });
     const chunks: Buffer[] = [];
@@ -653,22 +822,13 @@ export async function exportPdfReport(req: AuthRequest, res: Response) {
     doc.on('end', () => {
       const pdf = Buffer.concat(chunks);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="Business_Report_${filenameRange(data)}.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${reportFilenamePart(type)}_${filenameRange(data)}.pdf"`);
       res.send(pdf);
     });
 
-    drawPdfHeader(doc, data, 'Business Report');
+    drawPdfHeader(doc, data, reportTitle(type));
     doc.fillColor('#111827').font('Helvetica-Bold').fontSize(14).text('Executive Summary', 50, 170);
-    const summaryCards = [
-      ['Total Sales', displayMoney(data.sales.summary.totalSales)],
-      ['Total Orders', String(data.sales.summary.totalOrders)],
-      ['Items Sold', String(data.sales.summary.totalItemsSold)],
-      ['Total Paid', displayMoney(data.sales.summary.totalPaid)],
-      ['Total Due', displayMoney(data.sales.summary.totalDue)],
-      ['Inventory Value', displayMoney(data.inventory.summary.totalInventoryValue)],
-      ['Active Employees', String(data.employees.summary.activeEmployees)],
-      ['Total Customers', String(data.customers.summary.totalCustomers)],
-    ];
+    const summaryCards = selectedSummaryCards(data, type);
     let x = 50;
     let y = 200;
     for (const [index, card] of summaryCards.entries()) {
@@ -679,38 +839,9 @@ export async function exportPdfReport(req: AuthRequest, res: Response) {
       if ((index + 1) % 4 === 0) { x = 50; y += 66; }
     }
 
-    drawPdfTable(doc, 'Sales Report', tables.sales, [
-      { key: 'orderId', label: 'Order ID', width: 76 },
-      { key: 'date', label: 'Date', width: 82 },
-      { key: 'customerName', label: 'Customer', width: 90 },
-      { key: 'customerPhone', label: 'Phone', width: 75 },
-      { key: 'quantity', label: 'Qty', width: 35 },
-      { key: 'totalAmount', label: 'Total', width: 62, money: true },
-      { key: 'paymentStatus', label: 'Status', width: 65 },
-    ]);
-    drawPdfTable(doc, 'Inventory Report', tables.inventory, [
-      { key: 'productId', label: 'Product ID', width: 80 },
-      { key: 'sku', label: 'SKU', width: 60 },
-      { key: 'productName', label: 'Product', width: 110 },
-      { key: 'category', label: 'Category', width: 70 },
-      { key: 'currentStock', label: 'Qty', width: 45 },
-      { key: 'status', label: 'Status', width: 80 },
-    ]);
-    drawPdfTable(doc, 'Employee Report', tables.employees, [
-      { key: 'employeeId', label: 'Employee ID', width: 80 },
-      { key: 'employeeName', label: 'Name', width: 95 },
-      { key: 'email', label: 'Email', width: 130 },
-      { key: 'status', label: 'Status', width: 60 },
-      { key: 'totalSalesGenerated', label: 'Sales', width: 75, money: true },
-    ]);
-    drawPdfTable(doc, 'Customer Report', tables.customers, [
-      { key: 'customerId', label: 'Customer ID', width: 80 },
-      { key: 'customerName', label: 'Name', width: 95 },
-      { key: 'phone', label: 'Phone', width: 85 },
-      { key: 'totalPurchases', label: 'Orders', width: 55 },
-      { key: 'totalSpent', label: 'Spent', width: 75, money: true },
-      { key: 'createdDate', label: 'Created', width: 95 },
-    ]);
+    for (const section of pdfReportSections(type, tables)) {
+      drawPdfTable(doc, section.title, section.rows, section.columns);
+    }
 
     const pageRange = doc.bufferedPageRange();
     for (let i = pageRange.start; i < pageRange.start + pageRange.count; i += 1) {

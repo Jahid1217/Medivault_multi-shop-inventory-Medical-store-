@@ -195,14 +195,14 @@ const Reports: React.FC = () => {
 
   const exportCurrentPdf = async () => {
     try {
-      await downloadReport(`/reports/export/pdf?${query}`, `Business_Report_${activeTab}.pdf`);
+      await downloadReport(`/reports/export/pdf?${query}&reportType=${activeTab}`, `Business_Report_${activeTab}.pdf`);
     } catch (error: any) {
       showToast({ type: 'error', title: 'PDF export failed', message: error.message || 'Please try again.' });
     }
   };
   const exportCurrentExcel = async () => {
     try {
-      await downloadReport(`/reports/export/excel?${query}`, `Business_Report_${activeTab}.xlsx`);
+      await downloadReport(`/reports/export/excel?${query}&reportType=${activeTab}`, `Business_Report_${activeTab}.xlsx`);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Excel export failed', message: error.message || 'Please try again.' });
     }
