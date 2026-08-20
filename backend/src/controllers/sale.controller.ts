@@ -30,6 +30,10 @@ function discountAmount(baseAmount: number, type: DiscountType, rawValue: any) {
   return roundMoney(value);
 }
 
+function requiredText(value: any) {
+  return String(value || '').trim();
+}
+
 export async function getSales(req: AuthRequest, res: Response) {
   try {
     const shopId = req.user!.shop_id;
@@ -37,6 +41,8 @@ export async function getSales(req: AuthRequest, res: Response) {
       `SELECT id, shop_id, customer_id, customer_name, customer_phone,
               employee_id, employee_name, payment_method, subtotal, product_discount_amount,
               order_discount_type, order_discount_value, order_discount_amount, total_discount_amount,
+              payment_status, paid_amount, change_amount, payment_mobile_number, payment_transaction_id,
+              card_tid, card_last4,
               tax_percentage, tax_amount, total, profit, created_at
        FROM sales WHERE shop_id = $1 ORDER BY created_at DESC`,
       [shopId]
@@ -64,6 +70,13 @@ export async function getSales(req: AuthRequest, res: Response) {
           orderDiscountValue: Number(row.order_discount_value || 0),
           orderDiscountAmount: Number(row.order_discount_amount || 0),
           totalDiscountAmount: Number(row.total_discount_amount || 0),
+          paymentStatus: row.payment_status || 'paid',
+          paidAmount: Number(row.paid_amount || row.total || 0),
+          changeAmount: Number(row.change_amount || 0),
+          paymentMobileNumber: row.payment_mobile_number || '',
+          paymentTransactionId: row.payment_transaction_id || '',
+          cardTid: row.card_tid || '',
+          cardLast4: row.card_last4 || '',
           taxPercentage: Number(row.tax_percentage || 0),
           taxAmount: Number(row.tax_amount || 0),
           total: Number(row.total),
@@ -99,6 +112,7 @@ export async function checkout(req: AuthRequest, res: Response) {
     const userName = req.user!.name;
     const userRole = req.user!.role;
     const { items, paymentMethod } = req.body;
+    const paymentDetails = req.body.paymentDetails || {};
     const orderDiscountType = normalizeDiscountType(req.body.orderDiscountType);
     const orderDiscountValue = Number(req.body.orderDiscountValue || 0);
     let customerName = normalizeOptionalText(req.body.customerName);
@@ -110,6 +124,10 @@ export async function checkout(req: AuthRequest, res: Response) {
 
     if (!paymentMethod) {
       return res.status(400).json({ error: 'Payment method is required.' });
+    }
+
+    if (!['cash', 'bkash', 'nogod', 'card'].includes(paymentMethod)) {
+      return res.status(400).json({ error: 'Invalid payment method.' });
     }
 
     if (customerPhone && !isDigitsOnly(customerPhone)) {
@@ -221,10 +239,38 @@ export async function checkout(req: AuthRequest, res: Response) {
     const total = roundMoney(discountedSubtotal + taxAmount);
     totalProfit = roundMoney(totalProfit - totalDiscountAmount);
 
+    const paidAmount = paymentMethod === 'cash' ? roundMoney(Number(paymentDetails.paidAmount || 0)) : total;
+    const changeAmount = paymentMethod === 'cash' ? roundMoney(paidAmount - total) : 0;
+    const paymentMobileNumber = requiredText(paymentDetails.mobileNumber);
+    const paymentTransactionId = requiredText(paymentDetails.transactionId);
+    const cardTid = requiredText(paymentDetails.tid);
+    const cardLast4 = requiredText(paymentDetails.cardLast4);
+
+    if (paymentMethod === 'cash') {
+      if (!Number.isFinite(paidAmount) || paidAmount < total) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Customer paid amount must be at least the payable amount.' });
+      }
+    }
+
+    if (paymentMethod === 'bkash' || paymentMethod === 'nogod') {
+      if (!paymentMobileNumber || !isDigitsOnly(paymentMobileNumber) || !paymentTransactionId) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Mobile number and Transaction ID are required for mobile payments.' });
+      }
+    }
+
+    if (paymentMethod === 'card') {
+      if (!cardTid || !/^\d{4}$/.test(cardLast4)) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Card TID and exactly 4 card digits are required.' });
+      }
+    }
+
     const saleResult = await client.query(
-      `INSERT INTO sales (shop_id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal, product_discount_amount, order_discount_type, order_discount_value, order_discount_amount, total_discount_amount, tax_percentage, tax_amount, total, profit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id, created_at`,
-      [shopId, matchedCustomer?.id || null, customerName, customerPhone, userId, userName, paymentMethod, subtotal, productDiscountAmount, orderDiscountType, orderDiscountValue, orderDiscountAmount, totalDiscountAmount, taxPercentage, taxAmount, total, totalProfit]
+      `INSERT INTO sales (shop_id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal, product_discount_amount, order_discount_type, order_discount_value, order_discount_amount, total_discount_amount, payment_status, paid_amount, change_amount, payment_mobile_number, payment_transaction_id, card_tid, card_last4, tax_percentage, tax_amount, total, profit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) RETURNING id, created_at`,
+      [shopId, matchedCustomer?.id || null, customerName, customerPhone, userId, userName, paymentMethod, subtotal, productDiscountAmount, orderDiscountType, orderDiscountValue, orderDiscountAmount, totalDiscountAmount, 'paid', paidAmount, changeAmount, paymentMobileNumber || null, paymentTransactionId || null, cardTid || null, cardLast4 || null, taxPercentage, taxAmount, total, totalProfit]
     );
 
     const saleId = saleResult.rows[0].id;
@@ -255,6 +301,13 @@ export async function checkout(req: AuthRequest, res: Response) {
       orderDiscountValue,
       orderDiscountAmount,
       totalDiscountAmount,
+      paymentStatus: 'paid',
+      paidAmount,
+      changeAmount,
+      paymentMobileNumber,
+      paymentTransactionId,
+      cardTid,
+      cardLast4,
       taxPercentage,
       taxAmount,
       total,

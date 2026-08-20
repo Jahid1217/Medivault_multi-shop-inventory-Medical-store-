@@ -151,6 +151,12 @@ function salesExportRows(data: any) {
     orderDiscountType: row.orderDiscountType === 'percent' ? `${row.orderDiscountValue}%` : displayMoney(row.orderDiscountValue),
     totalDiscountAmount: row.totalDiscountAmount,
     totalAmount: row.totalAmount,
+    paidAmount: row.paidAmount,
+    changeAmount: row.changeAmount,
+    paymentMobileNumber: row.paymentMobileNumber,
+    paymentTransactionId: row.paymentTransactionId,
+    cardTid: row.cardTid,
+    cardLast4: row.cardLast4,
     paymentStatus: row.paymentStatus,
     notes: `${row.paymentMethod} / ${row.orderStatus}`,
   }));
@@ -328,7 +334,7 @@ function excelReportSections(type: ExportReportType, tables: ReturnType<typeof r
     sales: {
       name: 'Sales Details',
       columns: [
-        { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Original Amount', key: 'originalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount', key: 'productLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount Type', key: 'productDiscountType', width: 35 }, { header: 'Order Discount', key: 'orderLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Order Discount Type', key: 'orderDiscountType', width: 20 }, { header: 'Total Discount', key: 'totalDiscountAmount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Final Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
+        { header: 'Order ID', key: 'orderId', width: 22 }, { header: 'Date', key: 'date', width: 22 }, { header: 'Customer Name', key: 'customerName', width: 22 }, { header: 'Customer Phone', key: 'customerPhone', width: 18 }, { header: 'Items Count', key: 'itemsCount', width: 14 }, { header: 'Quantity', key: 'quantity', width: 10 }, { header: 'Unit Price', key: 'unitPrice', width: 35 }, { header: 'Original Amount', key: 'originalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount', key: 'productLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Product Discount Type', key: 'productDiscountType', width: 35 }, { header: 'Order Discount', key: 'orderLevelDiscount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Order Discount Type', key: 'orderDiscountType', width: 20 }, { header: 'Total Discount', key: 'totalDiscountAmount', width: 18, style: { numFmt: '$#,##0.00' } }, { header: 'Final Amount', key: 'totalAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Paid Amount', key: 'paidAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Change Amount', key: 'changeAmount', width: 16, style: { numFmt: '$#,##0.00' } }, { header: 'Payment Mobile', key: 'paymentMobileNumber', width: 18 }, { header: 'Transaction ID', key: 'paymentTransactionId', width: 22 }, { header: 'Card TID', key: 'cardTid', width: 18 }, { header: 'Card Last 4', key: 'cardLast4', width: 14 }, { header: 'Payment Status', key: 'paymentStatus', width: 16 }, { header: 'Notes', key: 'notes', width: 24 },
       ],
       rows: tables.sales,
     },
@@ -369,7 +375,8 @@ async function buildReportData(req: AuthRequest) {
       query('SELECT id, medicine_id, medicine_name, quantity, purchase_price, total_cost, created_at FROM purchase_records WHERE shop_id = $1', [shopId]),
       query(`SELECT id, customer_id, customer_name, customer_phone, employee_id, employee_name, payment_method, subtotal,
                     product_discount_amount, order_discount_type, order_discount_value, order_discount_amount,
-                    total_discount_amount, tax_percentage, tax_amount, total, profit, created_at
+                    total_discount_amount, payment_status, paid_amount, change_amount, payment_mobile_number,
+                    payment_transaction_id, card_tid, card_last4, tax_percentage, tax_amount, total, profit, created_at
              FROM sales WHERE shop_id = $1`, [shopId]),
       query(`SELECT si.sale_id, si.medicine_id, si.name, si.quantity, si.price,
                     si.discount_type, si.discount_value, si.discount_amount, si.line_total
@@ -467,10 +474,15 @@ async function buildReportData(req: AuthRequest) {
         tax: Number(sale.tax_amount || 0),
         taxPercentage: Number(sale.tax_percentage || 0),
         totalAmount: Number(sale.total || 0),
-        paidAmount: Number(sale.total || 0),
+        paidAmount: Number(sale.paid_amount || sale.total || 0),
+        changeAmount: Number(sale.change_amount || 0),
         dueAmount: 0,
         paymentMethod: sale.payment_method || 'Not recorded',
-        paymentStatus: 'Paid',
+        paymentStatus: sale.payment_status || 'Paid',
+        paymentMobileNumber: sale.payment_mobile_number || '',
+        paymentTransactionId: sale.payment_transaction_id || '',
+        cardTid: sale.card_tid || '',
+        cardLast4: sale.card_last4 || '',
         orderStatus: 'Completed',
         employeeId: sale.employee_id,
         employeeName: sale.employee_name || 'Unknown',
@@ -489,7 +501,7 @@ async function buildReportData(req: AuthRequest) {
         joiningDate: employee.created_at,
         ordersHandled: handledSales.length,
         totalSalesGenerated: sum(handledSales, (sale: any) => sale.totalAmount),
-        totalAmountCollected: sum(handledSales, (sale: any) => sale.paidAmount),
+        totalAmountCollected: sum(handledSales, (sale: any) => sale.totalAmount),
       };
     });
 
@@ -505,7 +517,7 @@ async function buildReportData(req: AuthRequest) {
         totalOrders: customerSales.length,
         totalQuantityPurchased: sum(customerSales, (sale: any) => sale.quantity),
         totalPurchaseAmount: sum(customerSales, (sale: any) => sale.totalAmount),
-        totalPaid: sum(customerSales, (sale: any) => sale.paidAmount),
+        totalPaid: sum(customerSales, (sale: any) => sale.totalAmount),
         totalDue: sum(customerSales, (sale: any) => sale.dueAmount),
         lastPurchaseDate: customerSales.map((sale: any) => asDate(sale.date)).filter(Boolean).sort((a: any, b: any) => b.getTime() - a.getTime())[0]?.toISOString() || null,
       };

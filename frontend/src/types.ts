@@ -151,6 +151,13 @@ export interface Sale {
   orderDiscountValue?: number;
   orderDiscountAmount?: number;
   totalDiscountAmount?: number;
+  paymentStatus?: string;
+  paidAmount?: number;
+  changeAmount?: number;
+  paymentMobileNumber?: string;
+  paymentTransactionId?: string;
+  cardTid?: string;
+  cardLast4?: string;
   taxPercentage?: number;
   taxAmount?: number;
   total: number;

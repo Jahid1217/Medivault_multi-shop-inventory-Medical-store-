@@ -165,7 +165,8 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
     const salesResult = await query(
       `SELECT id, shop_id, customer_name, customer_phone, employee_name, payment_method, subtotal,
               product_discount_amount, order_discount_type, order_discount_value, order_discount_amount,
-              total_discount_amount, tax_percentage, tax_amount, total, profit, created_at
+              total_discount_amount, payment_status, paid_amount, change_amount, payment_mobile_number,
+              payment_transaction_id, card_tid, card_last4, tax_percentage, tax_amount, total, profit, created_at
        FROM sales WHERE shop_id = $1 AND customer_phone = $2 ORDER BY created_at DESC`,
       [shopId, phone]
     );
@@ -189,6 +190,13 @@ export async function getCustomerSales(req: AuthRequest, res: Response) {
           orderDiscountValue: Number(row.order_discount_value || 0),
           orderDiscountAmount: Number(row.order_discount_amount || 0),
           totalDiscountAmount: Number(row.total_discount_amount || 0),
+          paymentStatus: row.payment_status || 'paid',
+          paidAmount: Number(row.paid_amount || row.total || 0),
+          changeAmount: Number(row.change_amount || 0),
+          paymentMobileNumber: row.payment_mobile_number || '',
+          paymentTransactionId: row.payment_transaction_id || '',
+          cardTid: row.card_tid || '',
+          cardLast4: row.card_last4 || '',
           taxPercentage: Number(row.tax_percentage || 0),
           taxAmount: Number(row.tax_amount || 0),
           total: Number(row.total),

@@ -141,6 +141,13 @@ const saleColumnMigrations = [
   { name: 'order_discount_value', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
   { name: 'order_discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
   { name: 'total_discount_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'payment_status', pgType: "VARCHAR(20) NOT NULL DEFAULT 'paid'", sqliteType: "VARCHAR(20) NOT NULL DEFAULT 'paid'" },
+  { name: 'paid_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'change_amount', pgType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0', sqliteType: 'DECIMAL(12, 2) NOT NULL DEFAULT 0' },
+  { name: 'payment_mobile_number', pgType: 'VARCHAR(50)', sqliteType: 'VARCHAR(50)' },
+  { name: 'payment_transaction_id', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'card_tid', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
+  { name: 'card_last4', pgType: 'VARCHAR(4)', sqliteType: 'VARCHAR(4)' },
 ];
 
 /** Columns to add to sale line items if missing (product-level discount snapshots) */

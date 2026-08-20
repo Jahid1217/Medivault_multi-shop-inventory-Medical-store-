@@ -23,7 +23,7 @@ import { api } from '../lib/apiClient';
 import { Medicine, SaleItem, Customer } from '../types';
 import {
   Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, CheckCircle,
-  Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List, Percent, BadgeDollarSign
+  Loader2, Package, X, Scan, Phone, CreditCard, Receipt, LayoutGrid, List, Percent, BadgeDollarSign, ArrowLeft
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
 import jsPDF from 'jspdf';
@@ -66,6 +66,11 @@ const POS: React.FC = () => {
   const [taxInput, setTaxInput] = useState('0');                 // Shop-wide tax percentage
   const [orderDiscountType, setOrderDiscountType] = useState<'percent' | 'fixed'>('fixed');
   const [orderDiscountValue, setOrderDiscountValue] = useState(0);
+  const [cashPaidAmount, setCashPaidAmount] = useState('');
+  const [paymentMobileNumber, setPaymentMobileNumber] = useState('');
+  const [paymentTransactionId, setPaymentTransactionId] = useState('');
+  const [cardTid, setCardTid] = useState('');
+  const [cardLast4, setCardLast4] = useState('');
   // Grid vs Row view, persisted in localStorage
   const [viewMode, setViewMode] = useState<'grid' | 'row'>(() => {
     try { return (localStorage.getItem('pos-view-mode') as 'grid' | 'row') || 'grid'; } catch { return 'grid'; }
@@ -124,17 +129,29 @@ const POS: React.FC = () => {
       row('Cashier:', user?.name || 'N/A', 7);
       row('Customer:', customerName || 'Guest', 7);
       row('Payment:', paymentMethod.toUpperCase(), 7);
+      if (paymentMethod === 'cash') {
+        row('Paid:', receiptCurrency(customerPaidAmount), 7);
+        row('Change:', receiptCurrency(cashChangeAmount), 7);
+      }
+      if (paymentMethod === 'bkash' || paymentMethod === 'nogod') {
+        row('Mobile:', paymentMobileNumber, 7);
+        row('Txn ID:', paymentTransactionId, 7);
+      }
+      if (paymentMethod === 'card') {
+        row('TID:', cardTid, 7);
+        row('Card:', `**** ${cardLast4}`, 7);
+      }
       divider();
 
-      row('Item', 'Qty   Price', 7, 'bold');
+      row('Item', 'Qty   Net', 7, 'bold');
       divider();
-      for (const item of cart) {
+      for (const item of cartWithDiscounts) {
         const lines = pdf.splitTextToSize(item.name, 42);
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.text(lines, margin, y);
         pdf.text(String(item.quantity), pageWidth - 24, y, { align: 'right' });
-        pdf.text(receiptCurrency(item.price * item.quantity), pageWidth - margin, y, { align: 'right' });
+        pdf.text(receiptCurrency(item.lineTotal || 0), pageWidth - margin, y, { align: 'right' });
         y += Math.max(lines.length * 3.5, 5);
       }
 
@@ -181,6 +198,14 @@ const POS: React.FC = () => {
   useEffect(() => {
     setTaxInput(String(shop?.taxPercentage ?? 0));
   }, [shop?.taxPercentage]);
+
+  useEffect(() => {
+    setCashPaidAmount('');
+    setPaymentMobileNumber('');
+    setPaymentTransactionId('');
+    setCardTid('');
+    setCardLast4('');
+  }, [paymentMethod]);
 
   // --------------------------------------------------------------
   // Customer Auto-Lookup
@@ -366,6 +391,32 @@ const POS: React.FC = () => {
   const taxPercentage = isAdmin && Number.isFinite(taxInputPercentage) ? taxInputPercentage : Number(shop?.taxPercentage || 0);
   const taxAmount = roundMoney(discountedSubtotal * taxPercentage / 100);
   const total = roundMoney(discountedSubtotal + taxAmount);
+  const customerPaidAmount = cashPaidAmount.trim() === '' ? 0 : Number(cashPaidAmount);
+  const cashChangeAmount = paymentMethod === 'cash' && Number.isFinite(customerPaidAmount) ? roundMoney(Math.max(0, customerPaidAmount - total)) : 0;
+  const isPaymentReady =
+    paymentMethod === 'cash'
+      ? Number.isFinite(customerPaidAmount) && customerPaidAmount >= total
+      : paymentMethod === 'bkash' || paymentMethod === 'nogod'
+        ? paymentMobileNumber.trim().length > 0 && digitsOnly(paymentMobileNumber) === paymentMobileNumber && paymentTransactionId.trim().length > 0
+        : paymentMethod === 'card'
+          ? cardTid.trim().length > 0 && /^\d{4}$/.test(cardLast4)
+          : false;
+
+  const checkoutPayload = () => ({
+    items: cartWithDiscounts,
+    customerName,
+    customerPhone,
+    paymentMethod,
+    orderDiscountType,
+    orderDiscountValue,
+    paymentDetails: {
+      paidAmount: paymentMethod === 'cash' ? customerPaidAmount : total,
+      mobileNumber: paymentMobileNumber.trim(),
+      transactionId: paymentTransactionId.trim(),
+      tid: cardTid.trim(),
+      cardLast4,
+    },
+  });
 
 /**
    * Processes the checkout — sends cart data to the backend.
@@ -380,19 +431,7 @@ const POS: React.FC = () => {
         const taxSaved = await saveTaxPercentage();
         if (!taxSaved) return;
       }
-      await api.post('/sales/checkout', {
-        items: cartWithDiscounts,
-        customerName,
-        customerPhone,
-        paymentMethod,
-        orderDiscountType,
-        orderDiscountValue,
-      });
-      setSuccess(true);
       setShowPrintModal(true);
-      // Refresh medicines to get updated stock
-      const updated = await api.get<Medicine[]>('/medicines');
-      setMedicines(updated);
     } catch (error: any) {
       showToast({ type: 'error', title: 'Checkout failed', message: error.message || 'Please review the cart and try again.' });
     } finally {
@@ -400,8 +439,28 @@ const POS: React.FC = () => {
     }
   };
 
+  const finalizePayment = async (shouldPrint: boolean) => {
+    if (!isPaymentReady || loading) return;
+    setLoading(true);
+    try {
+      if (shouldPrint) {
+        const printed = await handlePrint();
+        if (!printed) return;
+      }
+      await api.post('/sales/checkout', checkoutPayload());
+      setSuccess(true);
+      const updated = await api.get<Medicine[]>('/medicines');
+      setMedicines(updated);
+      resetOrder();
+    } catch (error: any) {
+      showToast({ type: 'error', title: 'Payment could not be completed', message: error.message || 'Please review the payment details and try again.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
 /** Resets the entire order state for a new transaction */
-  const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); setOrderDiscountType('fixed'); setOrderDiscountValue(0); };
+  const resetOrder = () => { setSuccess(false); setShowPrintModal(false); setCart([]); setCustomerName(''); setCustomerPhone(''); setPaymentMethod(''); setOrderDiscountType('fixed'); setOrderDiscountValue(0); setCashPaidAmount(''); setPaymentMobileNumber(''); setPaymentTransactionId(''); setCardTid(''); setCardLast4(''); };
 
   // --------------------------------------------------------------
   // Medicine Filtering
@@ -555,7 +614,7 @@ const POS: React.FC = () => {
       <div className="absolute -left-[9999px] top-0">
         <div ref={receiptRef} className="p-8 text-black font-mono text-sm w-[300px] bg-white" style={{ color: '#000000', backgroundColor: '#ffffff' }}>
           <div className="text-center mb-6"><div className="flex justify-center mb-2"><div className="w-12 h-12 bg-black text-white rounded-xl flex items-center justify-center" style={{ backgroundColor: '#000000', color: '#ffffff' }}><Receipt size={24} /></div></div><h2 className="text-xl font-black uppercase tracking-tight" style={{ color: '#000000' }}>{shop?.name}</h2><p className="text-[10px] mt-1" style={{ color: '#4b5563' }}>{shop?.address || 'Pharmacy Management System'}</p><p className="text-[10px]" style={{ color: '#4b5563' }}>Tel: {customerPhone || 'N/A'}</p></div>
-          <div className="py-3 mb-4 space-y-1" style={{ borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Date:</span><span>{new Date().toLocaleString()}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Cashier:</span><span>{user?.name}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Customer:</span><span>{customerName || 'Guest'}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Payment:</span><span className="uppercase">{paymentMethod}</span></div></div>
+          <div className="py-3 mb-4 space-y-1" style={{ borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Date:</span><span>{new Date().toLocaleString()}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Cashier:</span><span>{user?.name}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Customer:</span><span>{customerName || 'Guest'}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Payment:</span><span className="uppercase">{paymentMethod}</span></div>{paymentMethod === 'cash' && <><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Paid:</span><span>{formatCurrency(customerPaidAmount)}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Change:</span><span>{formatCurrency(cashChangeAmount)}</span></div></>}{(paymentMethod === 'bkash' || paymentMethod === 'nogod') && <><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Mobile:</span><span>{paymentMobileNumber}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Txn ID:</span><span>{paymentTransactionId}</span></div></>}{paymentMethod === 'card' && <><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">TID:</span><span>{cardTid}</span></div><div className="flex justify-between text-[10px]"><span className="font-bold uppercase">Card:</span><span>**** {cardLast4}</span></div></>}</div>
           <table className="w-full mb-6"><thead><tr className="text-left text-[10px] font-bold uppercase" style={{ borderBottom: '1px solid #e5e7eb' }}><th className="pb-2">Item</th><th className="pb-2 text-right">Qty</th><th className="pb-2 text-right">Net</th></tr></thead><tbody className="text-[10px]">{cartWithDiscounts.map(item => (<tr key={item.medicineId}><td className="py-2 font-medium">{item.name}{(item.discountAmount || 0) > 0 && <span className="block text-[8px]" style={{ color: '#6b7280' }}>Disc: {item.discountType === 'percent' ? `${item.discountValue}%` : formatCurrency(item.discountValue || 0)}</span>}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatCurrency(item.lineTotal || 0)}</td></tr>))}</tbody></table>
           <div className="pt-4 space-y-2" style={{ borderTop: '2px dashed #e5e7eb' }}><div className="flex justify-between text-xs"><span className="font-bold uppercase">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{productDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Product Discount</span><span>-{formatCurrency(productDiscountAmount)}</span></div>}{orderDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Order Discount</span><span>-{formatCurrency(orderDiscountAmount)}</span></div>}{totalDiscountAmount > 0 && <div className="flex justify-between text-xs"><span className="font-bold uppercase">Discounted Subtotal</span><span>{formatCurrency(discountedSubtotal)}</span></div>}{taxPercentage > 0 && (<div className="flex justify-between text-xs"><span className="font-bold uppercase">Tax ({taxPercentage}%)</span><span>{formatCurrency(taxAmount)}</span></div>)}<div className="flex justify-between text-lg font-black uppercase tracking-tighter" style={{ color: '#2563eb' }}><span>Total</span><span>{formatCurrency(total)}</span></div></div>
           <div className="text-center mt-10 space-y-1"><p className="text-[10px] font-bold uppercase tracking-widest">Thank you for your visit!</p><p className="text-[8px]" style={{ color: '#6b7280' }}>Medicines once sold cannot be returned.</p><div className="mt-4 pt-4" style={{ borderTop: '1px solid #f3f4f6' }}><p className="text-[8px] italic" style={{ color: '#9ca3af' }}>Powered by MediVault</p></div></div>
@@ -565,13 +624,63 @@ const POS: React.FC = () => {
       <AnimatePresence>
         {showPrintModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden border border-white p-8 text-center">
-              <div className="w-20 h-20 bg-green-50 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6"><CheckCircle size={40} /></div>
-              <h3 className="text-2xl font-black text-gray-900 mb-2">Order Successful!</h3>
-              <p className="text-gray-500 font-medium mb-8">Would you like to print the payment receipt?</p>
-              <div className="flex flex-col gap-3">
-                <button onClick={async () => { const printed = await handlePrint(); if (printed) resetOrder(); }} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200 flex items-center justify-center gap-2 hover:bg-blue-700 transition-all"><Printer size={20} /> Print Receipt</button>
-                <button onClick={resetOrder} className="w-full py-4 bg-gray-100 text-gray-600 rounded-2xl font-bold hover:bg-gray-200 transition-all">Skip Printing</button>
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border border-white p-8">
+              <div className="flex items-start justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="text-2xl font-black text-gray-900 mb-1">Payment</h3>
+                  <p className="text-xs text-gray-400 font-bold uppercase tracking-widest">{paymentMethod.toUpperCase()} payment details</p>
+                </div>
+                <button onClick={() => setShowPrintModal(false)} disabled={loading} className="p-2 text-gray-400 hover:bg-gray-100 rounded-xl transition-all disabled:opacity-40" title="Back"><ArrowLeft size={20} /></button>
+              </div>
+
+              <div className="rounded-[2rem] bg-blue-50 border border-blue-100 p-5 mb-6">
+                <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-1">Total Payable</p>
+                <p className="text-4xl font-black text-blue-700 tracking-tight">{formatCurrency(total)}</p>
+              </div>
+
+              <div className="space-y-4 mb-6">
+                {paymentMethod === 'cash' && (
+                  <>
+                    <div>
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Customer Paid Amount</label>
+                      <input type="number" min={total} step="0.01" value={cashPaidAmount} onChange={(e) => setCashPaidAmount(e.target.value.replace(/[^\d.]/g, ''))} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" autoFocus />
+                    </div>
+                    <div className="flex items-center justify-between text-sm font-black rounded-2xl bg-gray-50 border border-gray-100 p-4"><span className="text-gray-500 uppercase tracking-widest text-[10px]">Return Change</span><span className={cn(customerPaidAmount && customerPaidAmount < total ? 'text-rose-600' : 'text-gray-900')}>{formatCurrency(cashChangeAmount)}</span></div>
+                    {cashPaidAmount !== '' && customerPaidAmount < total && <p className="text-xs font-bold text-rose-600">Customer paid amount must be at least the payable amount.</p>}
+                  </>
+                )}
+
+                {(paymentMethod === 'bkash' || paymentMethod === 'nogod') && (
+                  <>
+                    <div>
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Mobile Number</label>
+                      <input type="tel" inputMode="numeric" value={paymentMobileNumber} onChange={(e) => setPaymentMobileNumber(digitsOnly(e.target.value))} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" autoFocus />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Transaction ID</label>
+                      <input type="text" value={paymentTransactionId} onChange={(e) => setPaymentTransactionId(e.target.value.trim())} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" />
+                    </div>
+                  </>
+                )}
+
+                {paymentMethod === 'card' && (
+                  <>
+                    <div>
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">TID</label>
+                      <input type="text" value={cardTid} onChange={(e) => setCardTid(e.target.value.trim())} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" autoFocus />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Card Last 4 Digits</label>
+                      <input type="tel" inputMode="numeric" maxLength={4} value={cardLast4} onChange={(e) => setCardLast4(digitsOnly(e.target.value).slice(0, 4))} className="mt-2 w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-blue-600" />
+                    </div>
+                    {cardLast4.length > 0 && cardLast4.length !== 4 && <p className="text-xs font-bold text-rose-600">Last four digits must be exactly 4 numbers.</p>}
+                  </>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button onClick={() => finalizePayment(true)} disabled={!isPaymentReady || loading} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200 flex items-center justify-center gap-2 hover:bg-blue-700 transition-all disabled:opacity-50 disabled:shadow-none"><Printer size={20} /> {loading ? 'Saving...' : 'Print Receipt'}</button>
+                <button onClick={() => finalizePayment(false)} disabled={!isPaymentReady || loading} className="w-full py-4 bg-gray-100 text-gray-600 rounded-2xl font-bold hover:bg-gray-200 transition-all disabled:opacity-50">{loading ? 'Saving...' : 'Skip Printing'}</button>
               </div>
             </motion.div>
           </div>

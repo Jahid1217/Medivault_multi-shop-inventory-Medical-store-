@@ -109,6 +109,13 @@ export interface Sale {
   order_discount_value: number;
   order_discount_amount: number;
   total_discount_amount: number;
+  payment_status: string;
+  paid_amount: number;
+  change_amount: number;
+  payment_mobile_number: string | null;
+  payment_transaction_id: string | null;
+  card_tid: string | null;
+  card_last4: string | null;
   tax_percentage: number;    // Shop tax percentage applied at checkout
   tax_amount: number;        // Calculated tax amount applied to this sale
   total: number;             // Final total including tax
