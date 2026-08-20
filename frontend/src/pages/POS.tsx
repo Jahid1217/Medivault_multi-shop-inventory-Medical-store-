@@ -418,8 +418,8 @@ const POS: React.FC = () => {
   }
 
   return (
-    <div className="h-[calc(100vh-10rem)] md:h-[calc(100vh-8rem)] flex flex-col lg:flex-row gap-6 relative">
-      <div className={cn("flex-1 flex flex-col min-w-0 bg-white rounded-[2.5rem] border border-gray-100 shadow-sm shadow-gray-200/50 overflow-hidden transition-all duration-500", isCartOpen ? "hidden lg:flex" : "flex")}>
+    <div className="h-[calc(100vh-10rem)] md:h-[calc(100vh-8rem)] flex flex-col lg:grid lg:grid-cols-[minmax(0,1.85fr)_minmax(28rem,1fr)] xl:grid-cols-[minmax(0,1.9fr)_minmax(32rem,1fr)] 2xl:grid-cols-[minmax(0,2fr)_minmax(34rem,1fr)] gap-6 relative">
+      <div className={cn("min-w-0 flex flex-col bg-white rounded-[2.5rem] border border-gray-100 shadow-sm shadow-gray-200/50 overflow-hidden transition-all duration-500", isCartOpen ? "hidden lg:flex" : "flex")}>
         <div className="p-6 border-b border-gray-50 bg-gray-50/30">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1 group"><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors" size={20} /><input type="text" placeholder="Search medicine or scan barcode..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-100 rounded-[1.25rem] focus:ring-2 focus:ring-blue-600 outline-none transition-all text-gray-900 placeholder-gray-400 font-medium shadow-sm" autoFocus /></div>
@@ -473,7 +473,7 @@ const POS: React.FC = () => {
         </div>
       </div>
 
-      <div className={cn("w-full lg:w-[26rem] flex flex-col bg-white rounded-[2.5rem] border border-gray-100 shadow-sm shadow-gray-200/50 overflow-hidden transition-all duration-500", isCartOpen ? "flex fixed inset-0 z-[60] m-4 lg:relative lg:inset-auto lg:m-0" : "hidden lg:flex")}>
+      <div className={cn("w-full min-w-0 flex flex-col bg-white rounded-[2.5rem] border border-gray-100 shadow-sm shadow-gray-200/50 overflow-hidden transition-all duration-500", isCartOpen ? "flex fixed inset-0 z-[60] m-4 lg:relative lg:inset-auto lg:m-0" : "hidden lg:flex")}>
         <div className="p-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
           <div className="flex items-center gap-3"><div className="w-10 h-10 bg-blue-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-blue-200"><ShoppingCart size={20} /></div><div><h3 className="text-lg font-black text-gray-900 tracking-tight">Order Summary</h3><p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{cart.length} items in cart</p></div></div>
           <div className="flex items-center gap-2">{cart.length > 0 && (<button onClick={() => { setCart([]); setOrderDiscountType('fixed'); setOrderDiscountValue(0); }} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Clear Cart"><Trash2 size={20} /></button>)}<button onClick={() => setIsCartOpen(false)} className="p-2 text-gray-400 hover:bg-gray-100 rounded-xl lg:hidden"><X size={20} /></button></div>
