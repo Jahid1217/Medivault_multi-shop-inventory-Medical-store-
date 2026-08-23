@@ -12,14 +12,23 @@
 
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { query } from '../db/index.js';
 import { generateToken } from '../middleware/auth.js';
 import { AuthRequest } from '../types/index.js';
 import { deletePrivateFile, readPrivateFile, uploadPrivateFile } from '../lib/storage.js';
+import { recoveryEmailTemplate, sendMail } from '../lib/email.js';
+
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const RECOVERY_LINK_TTL_MS = 5 * 60 * 1000;
 
 /** Normalizes email to lowercase and trims whitespace for consistent lookups */
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
+}
+
+function dbBoolean(value: any) {
+  return value === true || value === 1 || value === '1';
 }
 
 /** Transforms a DB user row into the safe API response shape (no password_hash) */
@@ -37,7 +46,12 @@ function userResponse(user: any) {
     profilePictureKey: user.profile_picture_key,
     createdAt: user.created_at,
     updatedAt: user.updated_at,
+    forcePasswordChange: dbBoolean(user.force_password_change),
   };
+}
+
+function hashRecoveryToken(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 /** Transforms a shop row into the frontend response shape. */
@@ -102,7 +116,7 @@ export async function register(req: AuthRequest, res: Response) {
     // Create the admin user (first user of the shop is always admin)
     const userResult = await query(
       `INSERT INTO users (email, password_hash, name, role, shop_id, salary, created_at)
-       VALUES ($1, $2, $3, 'admin', $4, 0, NOW()) RETURNING id, email, name, role, shop_id, salary, created_at`,
+       VALUES ($1, $2, $3, 'admin', $4, 0, NOW()) RETURNING id, email, name, role, shop_id, salary, force_password_change, created_at`,
       [normalizedEmail, passwordHash, name, shopId]
     );
     const user = userResult.rows[0];
@@ -150,7 +164,7 @@ export async function login(req: AuthRequest, res: Response) {
 
     // Find user
     const result = await query(
-      'SELECT id, email, password_hash, name, role, shop_id, salary, phone, address, status, profile_picture_key, created_at, updated_at FROM users WHERE LOWER(email) = LOWER($1)',
+      'SELECT id, email, password_hash, name, role, shop_id, salary, phone, address, status, profile_picture_key, force_password_change, created_at, updated_at FROM users WHERE LOWER(email) = LOWER($1)',
       [normalizedEmail]
     );
 
@@ -173,6 +187,7 @@ export async function login(req: AuthRequest, res: Response) {
       role: user.role,
       shop_id: user.shop_id,
       name: user.name,
+      force_password_change: dbBoolean(user.force_password_change),
     });
 
     // Get shop data
@@ -196,7 +211,7 @@ export async function getMe(req: AuthRequest, res: Response) {
     const userId = req.user!.id;
 
     const userResult = await query(
-      'SELECT id, email, name, role, shop_id, salary, phone, address, status, profile_picture_key, created_at, updated_at FROM users WHERE id = $1',
+      'SELECT id, email, name, role, shop_id, salary, phone, address, status, profile_picture_key, force_password_change, created_at, updated_at FROM users WHERE id = $1',
       [userId]
     );
 
@@ -336,8 +351,9 @@ export async function changePassword(req: AuthRequest, res: Response) {
   try {
     const userId = req.user!.id;
     const { currentPassword, newPassword, confirmPassword } = req.body;
+    const forcePasswordChange = dbBoolean(req.user!.force_password_change);
 
-    if (!currentPassword || !newPassword || !confirmPassword) {
+    if ((!forcePasswordChange && !currentPassword) || !newPassword || !confirmPassword) {
       return res.status(400).json({ error: 'Current password, new password, and confirmation are required.' });
     }
     if (newPassword.length < 8) {
@@ -346,7 +362,7 @@ export async function changePassword(req: AuthRequest, res: Response) {
     if (newPassword !== confirmPassword) {
       return res.status(400).json({ error: 'New password and confirmation do not match.' });
     }
-    if (newPassword === currentPassword) {
+    if (currentPassword && newPassword === currentPassword) {
       return res.status(400).json({ error: 'New password must be different from your current password.' });
     }
 
@@ -355,18 +371,132 @@ export async function changePassword(req: AuthRequest, res: Response) {
       return res.status(404).json({ error: 'User not found.' });
     }
 
-    const validPassword = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
-    if (!validPassword) {
-      return res.status(400).json({ error: 'Current password is incorrect.' });
+    if (!forcePasswordChange) {
+      const validPassword = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+      if (!validPassword) {
+        return res.status(400).json({ error: 'Current password is incorrect.' });
+      }
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
-    await query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [passwordHash, userId]);
+    await query('UPDATE users SET password_hash = $1, force_password_change = false, updated_at = NOW() WHERE id = $2', [passwordHash, userId]);
+    await query('UPDATE password_recovery_tokens SET used_at = COALESCE(used_at, $1) WHERE user_id = $2 AND used_at IS NULL', [new Date().toISOString(), userId]);
 
     return res.json({ message: 'Password changed successfully.' });
   } catch (error: any) {
     console.error('ChangePassword error:', error);
     return res.status(500).json({ error: 'Failed to change password.' });
+  }
+}
+
+export async function requestPasswordRecovery(req: AuthRequest, res: Response) {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: 'Email is required.' });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const userResult = await query(
+      'SELECT id, email, status FROM users WHERE LOWER(email) = LOWER($1)',
+      [normalizedEmail]
+    );
+
+    if (userResult.rows.length > 0 && userResult.rows[0].status === 'active') {
+      const user = userResult.rows[0];
+      const rawToken = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = hashRecoveryToken(rawToken);
+      const expiresAt = new Date(Date.now() + RECOVERY_LINK_TTL_MS).toISOString();
+
+      await query(
+        'UPDATE password_recovery_tokens SET used_at = COALESCE(used_at, $1) WHERE user_id = $2 AND used_at IS NULL',
+        [new Date().toISOString(), user.id]
+      );
+      await query(
+        'INSERT INTO password_recovery_tokens (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)',
+        [user.id, tokenHash, expiresAt, new Date().toISOString()]
+      );
+
+      const recoveryUrl = `${FRONTEND_URL.replace(/\/$/, '')}/recover-login?token=${encodeURIComponent(rawToken)}`;
+      const emailContent = recoveryEmailTemplate(recoveryUrl);
+      await sendMail({
+        to: user.email,
+        subject: emailContent.subject,
+        text: emailContent.text,
+        html: emailContent.html,
+      });
+    }
+
+    return res.json({
+      message: 'If an account exists for that email, a recovery link has been sent.',
+    });
+  } catch (error: any) {
+    console.error('RequestPasswordRecovery error:', error);
+    return res.status(500).json({ error: 'Failed to process password recovery request.' });
+  }
+}
+
+export async function recoveryLogin(req: AuthRequest, res: Response) {
+  try {
+    const { token: rawToken } = req.body;
+    if (!rawToken || typeof rawToken !== 'string') {
+      return res.status(400).json({ error: 'Recovery link is invalid.' });
+    }
+
+    const tokenHash = hashRecoveryToken(rawToken);
+    const tokenResult = await query(
+      `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at,
+              u.id as user_id, u.email, u.name, u.role, u.shop_id, u.salary, u.phone, u.address, u.status, u.profile_picture_key, u.force_password_change, u.created_at, u.updated_at
+       FROM password_recovery_tokens prt
+       JOIN users u ON u.id = prt.user_id
+       WHERE prt.token_hash = $1`,
+      [tokenHash]
+    );
+
+    if (tokenResult.rows.length === 0) {
+      return res.status(400).json({ error: 'Recovery link is invalid.' });
+    }
+
+    const row = tokenResult.rows[0];
+    if (row.used_at) {
+      return res.status(400).json({ error: 'Recovery link has already been used.' });
+    }
+    if (new Date(row.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'Recovery link has expired. Please request a new one.' });
+    }
+    if (row.status !== 'active') {
+      return res.status(403).json({ error: 'Account is inactive.' });
+    }
+
+    const usedAt = new Date().toISOString();
+    const useResult = await query(
+      'UPDATE password_recovery_tokens SET used_at = $1 WHERE id = $2 AND used_at IS NULL RETURNING id',
+      [usedAt, row.id]
+    );
+    if (useResult.rows.length === 0) {
+      return res.status(400).json({ error: 'Recovery link has already been used.' });
+    }
+
+    await query('UPDATE users SET force_password_change = true, updated_at = NOW() WHERE id = $1', [row.user_id]);
+    const user = { ...row, id: row.user_id, force_password_change: true };
+    const authToken = generateToken({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      shop_id: user.shop_id,
+      name: user.name,
+      force_password_change: true,
+    });
+    const shopData = await query('SELECT * FROM shops WHERE id = $1', [user.shop_id]);
+
+    return res.json({
+      token: authToken,
+      user: userResponse(user),
+      shop: shopResponse(shopData.rows[0]),
+    });
+  } catch (error: any) {
+    console.error('RecoveryLogin error:', error);
+    return res.status(500).json({ error: 'Failed to use recovery link.' });
   }
 }

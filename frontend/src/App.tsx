@@ -11,7 +11,7 @@
 // ============================================================
 
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
@@ -26,6 +26,9 @@ import Deliveries from './pages/Deliveries';
 import Reports from './pages/Reports';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import RecoverLogin from './pages/RecoverLogin';
+import RequiredPasswordChange from './pages/RequiredPasswordChange';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoadingScreen from './components/LoadingScreen';
 import { ToastProvider } from './components/ToastContext';
@@ -37,8 +40,16 @@ import { ToastProvider } from './components/ToastContext';
  */
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <LoadingScreen />;
-  return user ? <>{children}</> : <Navigate to="/login" />;
+  if (!user) return <Navigate to="/login" />;
+  if (user.forcePasswordChange && location.pathname !== '/change-password-required') {
+    return <Navigate to="/change-password-required" replace />;
+  }
+  if (!user.forcePasswordChange && location.pathname === '/change-password-required') {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
 };
 
 const App: React.FC = () => {
@@ -51,6 +62,9 @@ const App: React.FC = () => {
               {/* Public routes — no authentication required */}
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/recover-login" element={<RecoverLogin />} />
+              <Route path="/change-password-required" element={<PrivateRoute><RequiredPasswordChange /></PrivateRoute>} />
 
               {/* Protected routes — wrapped in Layout (sidebar + header) */}
               <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>

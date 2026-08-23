@@ -124,6 +124,7 @@ const userColumnMigrations = [
   { name: 'nid_document_type', pgType: 'VARCHAR(100)', sqliteType: 'VARCHAR(100)' },
   { name: 'nid_document_size', pgType: 'INTEGER', sqliteType: 'INTEGER' },
   { name: 'updated_at', pgType: 'TIMESTAMPTZ DEFAULT NOW()', sqliteType: 'DATETIME DEFAULT CURRENT_TIMESTAMP' },
+  { name: 'force_password_change', pgType: 'BOOLEAN NOT NULL DEFAULT FALSE', sqliteType: 'BOOLEAN NOT NULL DEFAULT 0' },
 ];
 
 /** Columns to add to the shops table if missing (shop-wide settings) */
@@ -246,6 +247,25 @@ const medicinesMasterDataSql = {
   )`,
 };
 
+const passwordRecoveryTokensSql = {
+  pg: `CREATE TABLE IF NOT EXISTS password_recovery_tokens (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  )`,
+  sqlite: `CREATE TABLE IF NOT EXISTS password_recovery_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+};
+
 /**
  * Ensures the database schema is up-to-date at server startup.
  * Safe to run multiple times (idempotent).
@@ -314,7 +334,10 @@ export async function ensureDatabaseSchema() {
     // Create tables and indexes (IF NOT EXISTS makes these safe)
     await sqlite.query(customerDeliveriesSql.sqlite);
     await sqlite.query(notificationsSql.sqlite);
+    await sqlite.query(passwordRecoveryTokensSql.sqlite);
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_user ON password_recovery_tokens(user_id)');
+    await sqlite.query('CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_hash ON password_recovery_tokens(token_hash)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
     await sqlite.query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
     await sqlite.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');
@@ -355,7 +378,10 @@ export async function ensureDatabaseSchema() {
   // Create tables and performance indexes
   await query(customerDeliveriesSql.pg);
   await query(notificationsSql.pg);
+  await query(passwordRecoveryTokensSql.pg);
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email))');
+  await query('CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_user ON password_recovery_tokens(user_id)');
+  await query('CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_hash ON password_recovery_tokens(token_hash)');
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_shop_date ON customer_deliveries(shop_id, delivery_date)');
   await query('CREATE INDEX IF NOT EXISTS idx_customer_deliveries_medicine ON customer_deliveries(medicine_id)');
   await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup ON notifications(user_id, dedup_key)');

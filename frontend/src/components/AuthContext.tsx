@@ -11,7 +11,7 @@
 // All components access auth state via the useAuth() hook.
 // ============================================================
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, setToken, clearToken, hasToken } from '../lib/apiClient';
 import { UserProfile, Shop } from '../types';
 
@@ -22,6 +22,7 @@ interface AuthContextType {
   loading: boolean;           // True while auth state is being determined or login is in progress
   isAuthReady: boolean;       // True after initial auth check is complete (avoids flash of login page)
   login: (email: string, password: string) => Promise<void>;
+  loginWithRecoveryToken: (token: string) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>; // Re-fetches user data (e.g., after profile update)
 }
@@ -32,6 +33,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   isAuthReady: false,
   login: async () => {},
+  loginWithRecoveryToken: async () => {},
   logout: () => {},
   refreshProfile: async () => {},
 });
@@ -92,6 +94,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const loginWithRecoveryToken = useCallback(async (token: string) => {
+    setLoading(true);
+    try {
+      const data = await api.post<{ token: string; user: UserProfile; shop: Shop }>('/auth/recovery-login', {
+        token,
+      });
+      setToken(data.token);
+      setUser(data.user);
+      setShop(data.shop);
+    } catch (error) {
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   /** Clears all auth state and removes the JWT token */
   const logout = () => {
     clearToken();
@@ -100,7 +118,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, shop, loading, isAuthReady, login, logout, refreshProfile: fetchProfile }}>
+    <AuthContext.Provider value={{ user, shop, loading, isAuthReady, login, loginWithRecoveryToken, logout, refreshProfile: fetchProfile }}>
       {children}
     </AuthContext.Provider>
   );

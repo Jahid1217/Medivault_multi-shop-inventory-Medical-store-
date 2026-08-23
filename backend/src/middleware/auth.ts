@@ -14,8 +14,13 @@
 import { Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { AuthRequest } from '../types/index.js';
+import { query } from '../db/index.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me';
+
+function dbBoolean(value: any) {
+  return value === true || value === 1 || value === '1';
+}
 
 /**
  * Generates a signed JWT token for the given user.
@@ -29,6 +34,7 @@ export function generateToken(payload: {
   role: 'admin' | 'employee';
   shop_id: string;
   name: string;
+  force_password_change?: boolean;
 }): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
 }
@@ -40,7 +46,7 @@ export function generateToken(payload: {
  *
  * Usage: router.get('/protected', authMiddleware, handler)
  */
-export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction): void {
+export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
 
   // Reject if no Authorization header or wrong format
@@ -59,9 +65,39 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
       role: 'admin' | 'employee';
       shop_id: string;
       name: string;
+      force_password_change?: boolean;
     };
+
+    const userResult = await query(
+      'SELECT force_password_change, status FROM users WHERE id = $1',
+      [decoded.id]
+    );
+    if (userResult.rows.length === 0) {
+      res.status(401).json({ error: 'Invalid or expired token.' });
+      return;
+    }
+
+    if (userResult.rows[0].status !== 'active') {
+      res.status(403).json({ error: 'Account is inactive.' });
+      return;
+    }
+
+    const forcePasswordChange = dbBoolean(userResult.rows[0].force_password_change);
+    const path = req.originalUrl.split('?')[0];
+    const isPasswordChangeAllowed =
+      path.endsWith('/api/auth/me') ||
+      path.endsWith('/api/auth/change-password');
+
+    if (forcePasswordChange && !isPasswordChangeAllowed) {
+      res.status(403).json({
+        error: 'Password change required before accessing MediVault.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+      return;
+    }
+
     // Attach user info to request for downstream route handlers
-    req.user = decoded;
+    req.user = { ...decoded, force_password_change: forcePasswordChange };
     next();
   } catch (error) {
     res.status(401).json({ error: 'Invalid or expired token.' });

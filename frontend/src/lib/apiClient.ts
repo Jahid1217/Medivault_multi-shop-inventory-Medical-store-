@@ -46,6 +46,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     cache: options.method === 'GET' ? 'no-store' : options.cache,
   });
 
+  const data = await response.json();
+
   // Auto-logout on 401: clear token and redirect to login
   if (response.status === 401) {
     localStorage.removeItem('medivault_token');
@@ -53,10 +55,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new Error('Session expired. Please login again.');
   }
 
-  const data = await response.json();
-
   // Throw with the server's error message if the response is not OK
   if (!response.ok) {
+    if (response.status === 403 && data.code === 'PASSWORD_CHANGE_REQUIRED') {
+      window.location.href = '/change-password-required';
+    }
     throw new Error(data.error || `Request failed with status ${response.status}`);
   }
 

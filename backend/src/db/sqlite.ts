@@ -29,6 +29,7 @@ const tablesWithGeneratedIds = new Set([
   'audit_logs',
   'customer_deliveries',
   'notifications',
+  'password_recovery_tokens',
 ]);
 
 function normalizeParam(value: any) {

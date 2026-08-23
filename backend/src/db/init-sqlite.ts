@@ -48,6 +48,7 @@ const schemaStatements = [
     nid_document_type VARCHAR(100),
     nid_document_size INTEGER,
     salary DECIMAL(12, 2) DEFAULT 0,
+    force_password_change BOOLEAN NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
@@ -184,9 +185,20 @@ const schemaStatements = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
 
+  `CREATE TABLE IF NOT EXISTS password_recovery_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+
   // Create indexes
   'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)',
   'CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id)',
+  'CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_user ON password_recovery_tokens(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_hash ON password_recovery_tokens(token_hash)',
   'CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id)',
   'CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode)',
   'CREATE INDEX IF NOT EXISTS idx_sales_shop_id ON sales(shop_id)',

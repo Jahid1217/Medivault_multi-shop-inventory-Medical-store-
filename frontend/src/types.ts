@@ -31,6 +31,7 @@ export interface UserProfile {
   status?: 'active' | 'inactive';
   profilePictureKey?: string;
   salary?: number;
+  forcePasswordChange?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

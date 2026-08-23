@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
   nid_document_type VARCHAR(100),
   nid_document_size INTEGER,
   salary DECIMAL(12, 2) DEFAULT 0,
+  force_password_change BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -186,10 +187,22 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Password recovery tokens are stored hashed and are single-use.
+CREATE TABLE IF NOT EXISTS password_recovery_tokens (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash VARCHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users(LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_users_shop_id ON users(shop_id);
+CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_user ON password_recovery_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_recovery_tokens_hash ON password_recovery_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_medicines_shop_id ON medicines(shop_id);
 CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode);
 CREATE INDEX IF NOT EXISTS idx_medicines_master_brand_lower ON medicines_master_data(LOWER(brand_name));

@@ -166,6 +166,7 @@ export interface AuthRequest extends Request {
     role: 'admin' | 'employee';
     shop_id: string;
     name: string;
+    force_password_change?: boolean;
   };
 }
 

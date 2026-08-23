@@ -119,6 +119,9 @@ const Login: React.FC = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between ml-1">
                 <label className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">Password</label>
+                <Link to="/forgot-password" className="text-[11px] font-bold text-blue-600 uppercase tracking-[0.16em] hover:text-blue-700">
+                  Forgot?
+                </Link>
               </div>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-600 transition-colors">
