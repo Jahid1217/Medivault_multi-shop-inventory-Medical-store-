@@ -60,7 +60,13 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     if (response.status === 403 && data.code === 'PASSWORD_CHANGE_REQUIRED') {
       window.location.href = '/change-password-required';
     }
-    throw new Error(data.error || `Request failed with status ${response.status}`);
+    const error = new Error(data.error || `Request failed with status ${response.status}`) as Error & {
+      status?: number;
+      retryAfterSeconds?: number;
+    };
+    error.status = response.status;
+    error.retryAfterSeconds = data.retryAfterSeconds;
+    throw error;
   }
 
   return data as T;

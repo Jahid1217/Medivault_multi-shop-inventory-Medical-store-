@@ -21,6 +21,7 @@ import { recoveryEmailTemplate, sendMail } from '../lib/email.js';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const RECOVERY_LINK_TTL_MS = 5 * 60 * 1000;
+const RECOVERY_RESEND_COOLDOWN_MS = 60 * 1000;
 
 /** Normalizes email to lowercase and trims whitespace for consistent lookups */
 function normalizeEmail(email: string) {
@@ -405,6 +406,23 @@ export async function requestPasswordRecovery(req: AuthRequest, res: Response) {
 
     if (userResult.rows.length > 0 && userResult.rows[0].status === 'active') {
       const user = userResult.rows[0];
+      const latestToken = await query(
+        'SELECT created_at FROM password_recovery_tokens WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+        [user.id]
+      );
+      if (latestToken.rows.length > 0) {
+        const lastRequestedAt = new Date(latestToken.rows[0].created_at).getTime();
+        const retryAfterMs = RECOVERY_RESEND_COOLDOWN_MS - (Date.now() - lastRequestedAt);
+        if (Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+          const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+          res.setHeader('Retry-After', String(retryAfterSeconds));
+          return res.status(429).json({
+            error: `Please wait ${retryAfterSeconds} seconds before requesting another recovery link.`,
+            retryAfterSeconds,
+          });
+        }
+      }
+
       const rawToken = crypto.randomBytes(32).toString('base64url');
       const tokenHash = hashRecoveryToken(rawToken);
       const expiresAt = new Date(Date.now() + RECOVERY_LINK_TTL_MS).toISOString();
@@ -430,6 +448,7 @@ export async function requestPasswordRecovery(req: AuthRequest, res: Response) {
 
     return res.json({
       message: 'If an account exists for that email, a recovery link has been sent.',
+      resendAfterSeconds: 60,
     });
   } catch (error: any) {
     console.error('RequestPasswordRecovery error:', error);
@@ -460,7 +479,7 @@ export async function recoveryLogin(req: AuthRequest, res: Response) {
 
     const row = tokenResult.rows[0];
     if (row.used_at) {
-      return res.status(400).json({ error: 'Recovery link has already been used.' });
+      return res.status(400).json({ error: 'Recovery link is invalid or has already been used. Please request a new one.' });
     }
     if (new Date(row.expires_at).getTime() <= Date.now()) {
       return res.status(400).json({ error: 'Recovery link has expired. Please request a new one.' });
@@ -475,7 +494,7 @@ export async function recoveryLogin(req: AuthRequest, res: Response) {
       [usedAt, row.id]
     );
     if (useResult.rows.length === 0) {
-      return res.status(400).json({ error: 'Recovery link has already been used.' });
+      return res.status(400).json({ error: 'Recovery link is invalid or has already been used. Please request a new one.' });
     }
 
     await query('UPDATE users SET force_password_change = true, updated_at = NOW() WHERE id = $1', [row.user_id]);

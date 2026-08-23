@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Mail, Package, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -9,18 +9,31 @@ const ForgotPassword: React.FC = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [cooldown, setCooldown] = useState(0);
   const { showToast } = useToast();
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const data = await api.post<{ message: string }>('/auth/forgot-password', { email });
+      const data = await api.post<{ message: string; resendAfterSeconds?: number }>('/auth/forgot-password', { email });
       setMessage(data.message);
+      setCooldown(data.resendAfterSeconds || 60);
       showToast({ type: 'success', title: 'Recovery request received', message: data.message });
     } catch (error: any) {
       const errorMessage = error.message || 'Could not process the recovery request.';
+      if (error.retryAfterSeconds) {
+        setCooldown(error.retryAfterSeconds);
+      }
       showToast({ type: 'error', title: 'Recovery failed', message: errorMessage });
     } finally {
       setLoading(false);
@@ -67,9 +80,9 @@ const ForgotPassword: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className="w-full flex items-center justify-center gap-3 py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-[1.25rem] font-bold shadow-xl shadow-blue-200/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+            <button type="submit" disabled={loading || cooldown > 0} className="w-full flex items-center justify-center gap-3 py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-[1.25rem] font-bold shadow-xl shadow-blue-200/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
               {loading ? <Loader2 className="animate-spin" size={22} /> : <Mail size={20} />}
-              Send Recovery Link
+              {cooldown > 0 ? `Send Again in ${cooldown}s` : 'Send Recovery Link'}
             </button>
           </form>
 
