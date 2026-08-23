@@ -8,12 +8,21 @@ type MailMessage = {
   html: string;
 };
 
-const SMTP_HOST = process.env.SMTP_HOST;
-const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
-const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER || 'no-reply@medivault.local';
-const SMTP_SECURE = process.env.SMTP_SECURE === 'true';
+function envValue(...names: string[]) {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+const SMTP_HOST = envValue('SMTP_HOST');
+const SMTP_PORT = Number(envValue('SMTP_PORT') || 587);
+const SMTP_USER = envValue('SMTP_USER');
+const SMTP_PASS = envValue('SMTP_PASS', 'SMTP_PASSWORD').replace(/\s+/g, '');
+const SMTP_FROM = envValue('SMTP_FROM', 'SMTP_FROM_EMAIL') || SMTP_USER || 'no-reply@medivault.local';
+const SMTP_SECURE = envValue('SMTP_SECURE') === 'true';
+const SMTP_STARTTLS = envValue('SMTP_STARTTLS') !== 'false';
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -68,6 +77,7 @@ async function connectSmtp() {
   const socket = SMTP_SECURE
     ? tls.connect(SMTP_PORT, SMTP_HOST!)
     : net.connect(SMTP_PORT, SMTP_HOST!);
+  socket.setTimeout(15000);
 
   await new Promise<void>((resolve, reject) => {
     socket.once('connect', resolve);
@@ -76,9 +86,10 @@ async function connectSmtp() {
   await readResponse(socket);
   await sendCommand(socket, `EHLO ${process.env.SMTP_HELO || 'medivault.local'}`, [250]);
 
-  if (!SMTP_SECURE && process.env.SMTP_STARTTLS !== 'false') {
+  if (!SMTP_SECURE && SMTP_STARTTLS) {
     await sendCommand(socket, 'STARTTLS', [220]);
     const secureSocket = tls.connect({ socket, servername: SMTP_HOST });
+    secureSocket.setTimeout(15000);
     await new Promise<void>((resolve, reject) => {
       secureSocket.once('secureConnect', resolve);
       secureSocket.once('error', reject);
