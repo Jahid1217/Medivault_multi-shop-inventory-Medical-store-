@@ -242,12 +242,12 @@ const Profile: React.FC = () => {
               <div className="pt-6 border-t border-slate-100"><div className="flex items-center gap-2 mb-3"><Hash size={14} className="text-slate-400" /><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Unique Shop ID</p></div><div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 group/id relative"><code className="text-xs font-mono text-slate-600 break-all leading-relaxed">{shop?.id}</code></div></div>
             </div>
           </div>
-          <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
+          {/* <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-[2.5rem] p-8 text-white relative overflow-hidden">
             <div className="absolute top-0 right-0 p-4 opacity-10"><Shield size={100} strokeWidth={1} /></div>
             <h4 className="text-lg font-black tracking-tight mb-2">Security Tip</h4>
             <p className="text-slate-400 text-sm font-medium leading-relaxed">Keep your account secure by using a strong password and never sharing your login credentials with anyone.</p>
             <button className="mt-6 text-blue-400 text-xs font-black uppercase tracking-widest hover:text-blue-300 transition-colors flex items-center gap-2">Learn More <ArrowRight size={14} /></button>
-          </div>
+          </div> */}
         </motion.div>
       </div>
       <AnimatePresence>
